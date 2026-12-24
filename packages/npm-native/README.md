@@ -1,8 +1,8 @@
 # @packall/npm-native
 
 Use an installed manager to pin npm dependencies and Packall to download the original
-registry archives. This private experiment runs through the programmatic host. Bare specs
-still select the npm engine. The stock CLI and browser runner are unchanged.
+registry archives. This experimental plugin runs through `@packall/host`. The `packall` command
+and the browser runner do not include it.
 
 ## Try a bundle
 
@@ -68,12 +68,16 @@ host.bundle({
 });
 ```
 
-Omit `manager` to use the project's `packageManager`, then its lockfile.
-If neither provides a hint, `pnpm-workspace.yaml` selects pnpm. For workspace membership
-and manifest copying, pnpm uses the YAML file and npm and Bun use `package.json`.
-With no hint, Packall checks PATH for npm, pnpm, Bun and UnJS UPM in that order. A selected manager
-must be installed. Set `manager` explicitly if several lockfiles coexist. Yarn is unsupported.
-Setting `manager` in a Yarn project resolves it fresh, without `yarn.lock`'s pins.
+### Choose a manager
+
+Set `manager`, or omit it to use the first of these that applies:
+
+1. The project's `packageManager` field.
+2. Its lockfile. Set `manager` if several lockfiles coexist.
+3. `pnpm-workspace.yaml`, which selects pnpm.
+4. The first of npm, pnpm, Bun and [UnJS UPM](https://github.com/unjs/upm) on PATH.
+
+A selected manager must be installed.
 
 | Manager | Fresh resolution                               | Pinned input                                    |
 | ------- | ---------------------------------------------- | ----------------------------------------------- |
@@ -82,36 +86,56 @@ Setting `manager` in a Yarn project resolves it fresh, without `yarn.lock`'s pin
 | Bun     | `install --lockfile-only --save-text-lockfile` | text `bun.lock`                                 |
 | UPM     | `lock`                                         | `upm.lock` v1 with registry pins in one project |
 
-Use distinct npm package names with tags, ranges or exact versions. Alternatively, pass
-one project path such as `npm-n:.` or `npm-n:./packages/web/package.json`. Packall copies
-manifests into temporary storage and generates a fresh lock with scripts disabled.
-An existing project lock helps identify the manager but does not pin this fresh run.
-A member path selects its importer. Local source files stay behind, so a fresh run
-stops before the manager starts if a manifest uses a local path or tarball, or a `file:`,
-`link:` or `portal:` dependency, or declares patched dependencies. A pnpm project with a
-`.pnpmfile.cjs`, `.pnpmfile.mjs` or `pnpmfile` setting stops too, and can pass its
-`pnpm-lock.yaml` instead. For local packages, pass the project's lockfile with npm. A pnpm
-or Bun lockfile passed directly leaves out the registry packages that only a local package
-depends on, so list those as separate specs. With the standard npm registration,
-`npm-n:./pnpm-lock.yaml ms@2.1.3` bundles the lock's graph and `ms`. Each registration
-takes one project, so `ms@2.1.3` goes to npm, not `npm-n`.
-Pass a lock directly, for example `npm-n:./pnpm-lock.yaml`, to use its pinned graph
-across importers without running a manager. Direct locks take no extra arguments.
+Yarn is unsupported. Setting `manager` in a Yarn project resolves it fresh, without the pins in
+`yarn.lock`.
 
-Supply trusted manager flags as individual `arg` entries. Use `--key=value` for values.
-Repeated flags keep their order. Positional arguments, `--` and dry runs are rejected.
-Packall reserves workspace redirection, lifecycle and lock generation options.
-Windows command shims also restrict shell metacharacters. Avoid credentials in arguments
-because other processes may see them. The scratch directory gets the `registry`,
-`@scope:registry` and `//host/:` lines from the project's `.npmrc`, or from the current
-directory's for package specs. Other settings stay behind, and the file is removed with the
-directory. Packall's own npm settings (`registries`, `npmrc`, `rewriteTarballHost`) do
-not reach the manager, so point both at the same registry. Packall checks downloads
-against the registry's advertised hashes and records verification in the files report.
-If a manager fails, a warning gives its exit code and any error code it printed. The rest of
-its output can hold credentials, so run the manager yourself to see it.
-The npm `optional` and `peer` settings and host production and platform filters apply to
-the pinned graph.
+### Choose what to bundle
+
+Each registration takes one of these:
+
+- **Package specs.** Use distinct npm names with tags, ranges or exact versions.
+- **A project,** such as `npm-n:.` or `npm-n:./packages/web/package.json`. Packall copies the
+  manifests to a temporary directory and generates a fresh lock with scripts disabled. An existing
+  lockfile helps identify the manager but does not pin the run. A workspace member selects only its
+  own dependencies. pnpm reads members from `pnpm-workspace.yaml`, npm and Bun from `package.json`.
+- **A lockfile,** such as `npm-n:./pnpm-lock.yaml`. Packall uses the versions it pins for every
+  workspace member, without running a manager. It takes no `arg` entries.
+
+Another registration can add to the same run. With npm registered as in the example,
+`npm-n:./pnpm-lock.yaml ms@2.1.3` bundles the lock's graph and `ms`.
+
+A fresh run copies no source files, so it stops before the manager starts if a project has:
+
+- A dependency on a local path or tarball, or a `file:`, `link:` or `portal:` dependency. With npm,
+  pass the project's lockfile. A pnpm or Bun lockfile leaves out the registry packages that only a
+  local package depends on, so list those as separate specs.
+- Patched dependencies. Pass the project's lockfile.
+- pnpm hooks, from `.pnpmfile.cjs`, `.pnpmfile.mjs` or a `pnpmfile` setting. Pass `pnpm-lock.yaml`.
+
+### Pass flags to the manager
+
+Give each flag its own `arg` entry, with values as `--key=value`. Repeated flags keep their order.
+Packall rejects positional arguments, `--`, dry runs, and flags that change the workspace, lifecycle
+scripts or lock generation. On Windows it also rejects shell metacharacters. Pass only flags you
+trust, and no credentials, because other processes may see them.
+
+### Match the registries
+
+The manager gets the `registry`, `@scope:registry` and `//host/:` lines from the project's `.npmrc`,
+or from the current directory's for package specs. It gets no other `.npmrc` setting. Packall removes
+its copy after the run.
+
+Packall downloads through its own npm settings (`registries`, `npmrc` and `rewriteTarballHost`),
+which the manager does not see. Point both at the same registry. Packall checks each download against
+the hashes the registry advertises and records the result in the files report.
+
+The npm `optional` and `peer` settings and the host's production and platform filters apply to the
+pinned graph.
+
+### Read a failure
+
+If a manager fails, a warning gives its exit code and any error code it printed. The rest of its
+output can hold credentials, so run the manager yourself to see it.
 
 ## Resource limits
 

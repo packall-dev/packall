@@ -92,7 +92,6 @@ beforeEach(() => {
 	);
 });
 
-/** A unique directory under the OS temp root, removed when the test's scope closes. */
 const scratch = Effect.gen(function* () {
 	const fs = yield* FileSystem.FileSystem;
 	return { fs, dir: yield* fs.makeTempDirectoryScoped({ prefix: "packall-test-" }) };
@@ -612,7 +611,6 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		}),
 	);
 
-	/** Writes a root with both locks and disagreeing declarations, then returns the member's spec. */
 	const mixedLocks = (relative: string) =>
 		Effect.gen(function* () {
 			const { fs, dir } = yield* scratch;
@@ -683,6 +681,7 @@ layer(NodeServices.layer)("npm-native", (it) => {
 			expect(lock).not.toHaveBeenCalled();
 		}),
 	);
+
 	it.effect("carries only the project's registry routing into the scratch .npmrc", () =>
 		Effect.gen(function* () {
 			const { fs, dir } = yield* scratch;
@@ -1006,6 +1005,7 @@ layer(NodeServices.layer)("npm-native", (it) => {
 			expect(lock).not.toHaveBeenCalled();
 		}),
 	);
+
 	it.effect("downloads archives concurrently up to the shared limit", () =>
 		Effect.gen(function* () {
 			const { dir } = yield* scratch;

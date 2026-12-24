@@ -165,7 +165,6 @@ const isLocal = (spec: string) =>
 		!isGitHubShorthand(spec) &&
 		(/[\\/]/.test(spec) || tarballName.test(spec)));
 
-/** The override fields `manager` reads, from a manifest or from pnpm's workspace file. */
 function overridesFor(data: Record<string, unknown>, manager: Manager, fromWorkspaceFile: boolean) {
 	const pnpm = isRecord(data.pnpm) ? data.pnpm.overrides : undefined;
 	if (manager === "npm") return [data.overrides];
@@ -180,7 +179,7 @@ const localAdvice = (manager: Manager) =>
 		? "Pass the project's npm lockfile instead."
 		: "Bundle the registry packages it depends on as separate specs.";
 
-/** Explains an input the scratch copy cannot reproduce, which a fresh lock would then omit. */
+/** A fresh lock would omit these inputs, because the scratch copy cannot reproduce them. */
 function unsupportedInput(
 	data: Record<string, unknown>,
 	manager: Manager,
@@ -224,7 +223,6 @@ export function copyRouting(dir: string, cwd: string) {
 
 const hookSetting = /^\s*(?:global-)?pnpmfile\s*(?:\[\])?\s*=\s*\S/m;
 
-/** Names what makes pnpm run hooks in `dir`, if anything does. */
 function pnpmHooks(dir: string) {
 	return Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -243,14 +241,13 @@ const hooksError = (source: string) =>
 		`${source} is unsupported when resolving fresh. Pass the project's lockfile instead.`,
 	);
 
-/** Fails if pnpm would run hooks in `dir`, since they can change the graph and stay behind. */
+/** Hooks can change the graph, and the scratch directory does not get them. */
 export function rejectPnpmHooks(dir: string) {
 	return Effect.flatMap(pnpmHooks(dir), (source) =>
 		source === undefined ? Effect.void : Effect.fail(hooksError(source)),
 	);
 }
 
-/** Copies pnpm's workspace settings after checking that the scratch copy can honor them. */
 export function copyPnpmWorkspace(dir: string, cwd: string) {
 	return Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;

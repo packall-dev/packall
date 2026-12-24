@@ -8,12 +8,12 @@ import * as Effect from "effect/Effect";
 import type { Manager, ManagerRunner } from "../manager.js";
 import { watchErrorCode } from "./error-code.js";
 
-const flags = {
+const commandByManager = {
 	npm: ["install", "--package-lock-only", "--no-audit", "--no-fund"],
 	pnpm: ["install", "--lockfile-only", "--no-frozen-lockfile"],
 	bun: ["install", "--lockfile-only", "--save-text-lockfile"],
 	upm: ["lock"],
-};
+} as const satisfies Record<Manager, readonly string[]>;
 const windows = process.platform === "win32";
 
 function executable(path: string) {
@@ -71,7 +71,7 @@ function run({ manager, cwd, signal, args }: Options) {
 		throw new Error(
 			"On Windows, arg entries cannot contain quotes, line breaks or % & | < > ! ^.",
 		);
-	const command = [...flags[manager], ...args, "--ignore-scripts"];
+	const command = [...commandByManager[manager], ...args, "--ignore-scripts"];
 	const [bin, ...argv] = windows
 		? (["cmd.exe", "/d", "/v:off", "/c", manager, ...command] as const)
 		: ([manager, ...command] as const);

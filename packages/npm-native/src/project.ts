@@ -5,7 +5,7 @@ import * as Path from "effect/Path";
 import { formatSelector } from "@packall/core";
 import { NpmEcosystem, parseLockfile } from "@packall/npm";
 import type { Input, Manager } from "./manager.js";
-import { inputNames, lockNames, managers, ManagerRunner } from "./manager.js";
+import { inputNames, lockNameByManager, managers, ManagerRunner } from "./manager.js";
 import { parseUpm } from "./upm.js";
 import {
 	copyManifests,
@@ -165,6 +165,7 @@ function prepareProject(project: Project, start: string, cwd: string, manager: M
 function isProject(spec: string, absolute: boolean) {
 	return /^\.{1,2}(?:$|[\\/])/.test(spec) || absolute || spec === "package.json";
 }
+
 function pinned(file: string, manager: Manager, settings: Input["settings"]) {
 	if ((settings.manager && settings.manager !== manager) || settings.arg.length)
 		return Effect.fail(
@@ -182,7 +183,6 @@ function checkArgs(args: readonly string[]) {
 	);
 }
 
-/** The manager that reads a lockfile called `name`, or undefined for any other name. */
 function lockOwner(name: string) {
 	if (name === "yarn.lock")
 		return Effect.fail(
@@ -233,7 +233,7 @@ function generate(input: Input, file: string | undefined) {
 				),
 			);
 		const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "packall-npm-" });
-		const lock = lockNames[manager];
+		const lock = lockNameByManager[manager];
 		let importer;
 		if (file !== undefined) {
 			importer = yield* prepareProject(detected, start, cwd, manager);

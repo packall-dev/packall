@@ -10,16 +10,15 @@ import type { Plugin } from "@packall/plugin";
 export const managers = ["npm", "pnpm", "bun", "upm"] as const;
 export type Manager = (typeof managers)[number];
 
-export const lockNames = {
+export const lockNameByManager = {
 	npm: "package-lock.json",
 	pnpm: "pnpm-lock.yaml",
 	bun: "bun.lock",
 	upm: "upm.lock",
-} as const;
+} as const satisfies Record<Manager, string>;
 
-/** The lockfile names a manager can be given as input, its generated name among them. */
 export const inputNames = (manager: Manager): readonly string[] =>
-	manager === "upm" ? [lockNames.upm] : lockfileNamesFor(manager);
+	manager === "upm" ? [lockNameByManager.upm] : lockfileNamesFor(manager);
 
 /** @since next */
 export const nativeSettings = {
@@ -38,7 +37,8 @@ export const nativeSettings = {
 };
 export type Input = Plugin.BundleInputs<typeof nativeSettings>;
 
-/** Resolve the scratch project's dependencies without running lifecycle scripts.
+/**
+ * Resolve the scratch project's dependencies without running lifecycle scripts.
  * @since next
  */
 export class ManagerRunner extends Context.Service<
