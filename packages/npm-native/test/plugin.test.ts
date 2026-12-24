@@ -900,6 +900,36 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		}),
 	);
 
+	it.effect("applies YAML merge keys when finding members and their workspace root", () =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			const member = join(dir, "apps/web");
+			const workspace = join(dir, "pnpm-workspace.yaml");
+			yield* fs.makeDirectory(member, { recursive: true });
+			yield* fs.writeFileString(join(dir, "package.json"), "{}");
+			yield* fs.writeFileString(join(member, "package.json"), "{}");
+			yield* fs.writeFileString(workspace, "<<: { packages: [apps/*] }");
+			const copies: string[][] = [];
+			lock.mockImplementation(({ cwd }) =>
+				Effect.tryPromise(async () => {
+					copies.push(await readdir(cwd, { recursive: true }));
+				}),
+			);
+			yield* Effect.exit(bundle(dir, { manager: "pnpm" }, ["npm-n:" + dir]));
+			expect(copies).toEqual([expect.arrayContaining([join("apps", "web", "package.json")])]);
+
+			lock.mockClear();
+			yield* fs.writeFileString(
+				workspace,
+				"<<: { packages: [apps/*], lockfileDir: ../target }",
+			);
+			const events: Host.BundleEvent[] = [];
+			yield* Effect.flip(bundle(member, { manager: "pnpm" }, ["npm-n:" + member], events));
+			expect(events).toContainEqual(warned("The lockfileDir setting in pnpm-workspace.yaml"));
+			expect(lock).not.toHaveBeenCalled();
+		}),
+	);
+
 	it.effect("explains Yarn projects and lockfiles, and lets another manager resolve them", () =>
 		Effect.gen(function* () {
 			const { fs, dir } = yield* scratch;

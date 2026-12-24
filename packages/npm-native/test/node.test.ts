@@ -69,7 +69,7 @@ layer(Layer.merge(NodeServices.layer, layerManagerRunner))("layerManagerRunner",
 			const cwd = yield* fakeNpm(0, [], "pnpm");
 			yield* lock(cwd, [], "pnpm");
 			const args = yield* fs.readFileString(join(cwd, "args.txt"));
-			expect(args).toContain("--lockfile-dir=.");
+			expect(args.trim().split(" ")).toContain("--lockfile-dir=.");
 		}),
 	);
 

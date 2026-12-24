@@ -20,6 +20,9 @@ const projectInfo = Schema.decodeUnknownEffect(
 	),
 );
 
+// pnpm applies `<<` merge keys, which `parse` ignores by default.
+const parseWorkspace = (text: string): unknown => parse(text, { merge: true }) ?? {};
+
 export type Project = { dir: string; members: readonly Minimatch[] };
 
 function includes(members: readonly Minimatch[], relative: string) {
@@ -51,7 +54,9 @@ function workspaceMembers(
 		const fs = yield* FileSystem.FileSystem;
 		if (!(yield* fs.exists(file))) return [];
 		const yaml = yield* fs.readFileString(file);
-		return yield* Effect.try(() => compile(decodeWorkspace(parse(yaml) ?? {}).packages ?? []));
+		return yield* Effect.try(() =>
+			compile(decodeWorkspace(parseWorkspace(yaml)).packages ?? []),
+		);
 	});
 }
 
@@ -259,8 +264,7 @@ export function copyPnpmWorkspace(dir: string, cwd: string) {
 		const file = path.join(dir, "pnpm-workspace.yaml");
 		if (!(yield* fs.exists(file))) return;
 		const text = yield* fs.readFileString(file);
-		// pnpm applies `<<` merge keys.
-		const settings: unknown = yield* Effect.try(() => parse(text, { merge: true }));
+		const settings = yield* Effect.try(() => parseWorkspace(text));
 		const setting = isRecord(settings) && unsupportedSettings.find((name) => settings[name]);
 		if (setting)
 			return yield* Effect.fail(
