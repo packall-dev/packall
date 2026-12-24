@@ -987,7 +987,7 @@ describe("parsePlatforms", () => {
 	it("names every bad value at once", async () => {
 		await expect(
 			runEffect(parsePlatforms(["linux-x64,nonsense,also-bad-here-too"])),
-		).rejects.toThrow(/nonsense/);
+		).rejects.toThrow("Unrecognised --platform value(s): nonsense, also-bad-here-too\n");
 	});
 
 	it("keeps a value a plugin reads as its own beside the shared targets, lowercased, once", async () => {

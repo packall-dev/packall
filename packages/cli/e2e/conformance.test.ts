@@ -145,8 +145,18 @@ describe("conformance — manifest v2", () => {
 				npm: { url: "https://registry.npmjs.org/" },
 			});
 			expect
-				.soft(manifest.packages.map((entry: Record<string, any>) => entry.ecosystem))
-				.toStrictEqual(manifest.packages.map(() => "npm"));
+				.soft(
+					manifest.packages.map((entry: Record<string, any>) => [
+						entry.ecosystem,
+						entry.name,
+						entry.version,
+					]),
+				)
+				.toStrictEqual([
+					["npm", "js-tokens", "4.0.0"],
+					["npm", "loose-envify", "1.4.0"],
+					["npm", "react", "18.2.0"],
+				]);
 			expect
 				.soft(manifest.packages.some((entry: Record<string, any>) => "registry" in entry))
 				.toBe(false);
@@ -159,7 +169,7 @@ describe("conformance — manifest v2", () => {
 						.every((path: string) => written.has(path)),
 				)
 				.toBe(true);
-			expect.soft(manifest.totals.packages).toBe(manifest.packages.length);
+			expect.soft(manifest.totals.packages).toBe(3);
 		});
 	});
 });
