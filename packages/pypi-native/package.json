@@ -3,13 +3,34 @@
 	"version": "0.0.0",
 	"private": true,
 	"description": "Experimental Node manager for Python wheel bundles with pip or uv.",
+	"keywords": [
+		"airgap",
+		"offline",
+		"pip",
+		"pypi",
+		"python",
+		"uv",
+		"wheel"
+	],
+	"homepage": "https://packall.vercel.app",
+	"bugs": {
+		"url": "https://github.com/packall-dev/packall/issues"
+	},
 	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/packall-dev/packall.git",
+		"directory": "packages/pypi-native"
+	},
 	"files": [
 		"dist",
 		"src"
 	],
 	"type": "module",
 	"sideEffects": false,
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
 	"exports": {
 		".": {
 			"@packall/dev.src": "./src/index.ts",
@@ -20,6 +41,14 @@
 			"default": "./dist/node/index.js"
 		},
 		"./package.json": "./package.json"
+	},
+	"publishConfig": {
+		"exports": {
+			".": "./dist/index.js",
+			"./node": "./dist/node/index.js",
+			"./package.json": "./package.json"
+		},
+		"access": "public"
 	},
 	"scripts": {
 		"build": "tsdown",
@@ -33,6 +62,7 @@
 	},
 	"devDependencies": {
 		"@effect/platform-node": "4.1.2",
+		"@effect/vitest": "4.1.2",
 		"@packall/core": "workspace:*",
 		"@packall/host": "workspace:*",
 		"@packall/npm": "workspace:*",
@@ -41,5 +71,8 @@
 	},
 	"peerDependencies": {
 		"effect": "~4.1.2"
+	},
+	"engines": {
+		"node": "^22.22.2 || ^24.15 || >=26"
 	}
 }

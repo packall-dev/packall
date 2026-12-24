@@ -3,8 +3,7 @@
 Register `pypiNativePlugin` from `@packall/pypi-native` and provide `layerManagerRunner`
 from `@packall/pypi-native/node` in a Node host.
 The [example](./examples/bundle.mjs) keeps npm as the default, registers the PyPI engine separately,
-and requires explicit approval with `experimentalPolicy: "deny"`. The CLI and browser
-keep their existing plugins.
+and requires explicit approval with `experimentalPolicy: "deny"`.
 
 The main entry exports the plugin, `nativeSettings` and the `ManagerRunner` service.
 A runner receives the selected tool, pinned requirements, a workspace and a warning
@@ -58,9 +57,9 @@ to see it.
 
 ## Install offline
 
-Copy the bundle to the offline machine and extract it if it is an archive. In a fresh virtual environment, run one of
-these commands from the directory containing `wheels/`. `IMPORT.md` gives the pip
-command with the bundle's own file names.
+Copy the bundle to the offline machine and extract it if it is an archive. In a fresh
+virtual environment, run one of these commands from the directory containing `wheels/`.
+`IMPORT.md` gives the pip command with the bundle's own file names.
 
 ```sh
 python -m pip install --no-index wheels/markdown_it_py-3.0.0-py3-none-any.whl wheels/mdurl-0.1.2-py3-none-any.whl
@@ -71,3 +70,7 @@ Name every wheel rather than passing `--find-links wheels`. The installer then u
 only those files. A `--find-links` directory adds to any sources in the installer's
 configuration or environment, so another wheel could be installed in place of a
 bundled one.
+
+## License
+
+MIT

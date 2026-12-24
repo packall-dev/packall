@@ -4,11 +4,12 @@ import { PassThrough } from "node:stream";
 import { setImmediate } from "node:timers/promises";
 import { inspect } from "node:util";
 
+import { afterEach, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import { afterEach, expect, it, vi } from "vitest";
+import { vi } from "vitest";
 
 import { ManagerRunner } from "../src/index.js";
 import { layerManagerRunner } from "../src/node/index.js";
@@ -18,15 +19,18 @@ const { spawn, spawnSync, written } = vi.hoisted(() => ({
 	spawnSync: vi.fn<() => { status: number }>(),
 	written: vi.fn<(path: string, data: string) => void>(),
 }));
+
 vi.mock("node:child_process", async (original) => ({
 	...(await original<typeof ChildProcess>()),
 	spawn,
 	spawnSync,
 }));
+
 afterEach(() => {
 	vi.restoreAllMocks();
 	vi.resetAllMocks();
 });
+
 function processStub() {
 	return Object.assign(new EventEmitter(), {
 		stdout: new PassThrough(),
@@ -36,6 +40,7 @@ function processStub() {
 		signalCode: null,
 	});
 }
+
 function prepare(tool: "pip" | "uv", warn: (message: string) => void) {
 	return ManagerRunner.use((runner) =>
 		runner.prepare({ tool, workspace: "/work", specs: ["demo==1"], warn }),
@@ -51,7 +56,9 @@ function prepare(tool: "pip" | "uv", warn: (message: string) => void) {
 		),
 	);
 }
+
 const missing = Object.assign(new Error("private"), { code: "ENOENT" });
+
 /** Every command succeeds, apart from those in `failures`. */
 function respond(failures: Record<string, Error | string> = {}) {
 	spawn.mockImplementation((command, args) => {
@@ -66,71 +73,92 @@ function respond(failures: Record<string, Error | string> = {}) {
 		return child;
 	});
 }
+
 const probe = ["-I", "-X", "utf8", "-c", expect.any(String)];
-it("downloads the pins from a requirements file with pip", async () => {
-	respond();
-	await Effect.runPromise(prepare("pip", () => {}));
-	expect(written).toHaveBeenCalledWith("/work/requirements.in", "demo==1");
-	expect(spawn.mock.calls).toEqual([
-		["python", probe, expect.anything()],
-		[
-			"/José/python",
-			expect.arrayContaining(["download", "--dest", "wheels", "-r", "requirements.in"]),
-			expect.anything(),
-		],
-	]);
-	expect(spawn.mock.calls[1]?.[1]).not.toContain("demo==1");
-});
-it("passes the UTF-8 interpreter path to uv and downloads only its hashed pins", async () => {
-	respond();
-	await Effect.runPromise(prepare("uv", () => {}));
-	expect(spawn.mock.calls).toEqual([
-		["python", probe, expect.anything()],
-		[
-			"uv",
-			expect.arrayContaining(["compile", "--python", "/José/python", "--generate-hashes"]),
-			expect.anything(),
-		],
-		[
-			"/José/python",
-			expect.arrayContaining([
-				"download",
-				"--dest",
-				"wheels",
-				"--no-deps",
-				"--require-hashes",
-				"--only-binary=:all:",
-			]),
-			expect.anything(),
-		],
-	]);
-});
-it.each(["pip", "uv"] as const)("runs pip in UTF-8 mode for %s", async (tool) => {
-	respond();
-	await Effect.runPromise(prepare(tool, () => {}));
-	expect(spawn.mock.calls.at(-1)?.[1].slice(0, 5)).toEqual(["-I", "-X", "utf8", "-m", "pip"]);
-});
-it("uses python3 when there is no python", async () => {
-	respond({ python: missing });
-	const warn = vi.fn<(message: string) => void>();
-	await Effect.runPromise(prepare("pip", warn));
-	expect(spawn.mock.calls.map(([command]) => command)).toEqual([
-		"python",
-		"python3",
-		"/José/python",
-	]);
-	expect(warn).not.toHaveBeenCalled();
-});
-it.each([
+
+it.effect("downloads the pins from a requirements file with pip", () =>
+	Effect.gen(function* () {
+		respond();
+		yield* prepare("pip", () => {});
+		expect.soft(written).toHaveBeenCalledWith("/work/requirements.in", "demo==1");
+		expect.soft(spawn.mock.calls).toEqual([
+			["python", probe, expect.anything()],
+			[
+				"/José/python",
+				expect.arrayContaining(["download", "--dest", "wheels", "-r", "requirements.in"]),
+				expect.anything(),
+			],
+		]);
+		expect.soft(spawn.mock.calls[1]?.[1]).not.toContain("demo==1");
+	}),
+);
+
+it.effect("passes the UTF-8 interpreter path to uv and downloads only its hashed pins", () =>
+	Effect.gen(function* () {
+		respond();
+		yield* prepare("uv", () => {});
+		expect(spawn.mock.calls).toEqual([
+			["python", probe, expect.anything()],
+			[
+				"uv",
+				expect.arrayContaining([
+					"compile",
+					"--python",
+					"/José/python",
+					"--generate-hashes",
+				]),
+				expect.anything(),
+			],
+			[
+				"/José/python",
+				expect.arrayContaining([
+					"download",
+					"--dest",
+					"wheels",
+					"--no-deps",
+					"--require-hashes",
+					"--only-binary=:all:",
+				]),
+				expect.anything(),
+			],
+		]);
+	}),
+);
+
+it.effect.each(["pip", "uv"] as const)("runs pip in UTF-8 mode for %s", (tool) =>
+	Effect.gen(function* () {
+		respond();
+		yield* prepare(tool, () => {});
+		expect(spawn.mock.calls.at(-1)?.[1].slice(0, 5)).toEqual(["-I", "-X", "utf8", "-m", "pip"]);
+	}),
+);
+
+it.effect("uses python3 when there is no python", () =>
+	Effect.gen(function* () {
+		respond({ python: missing });
+		const warn = vi.fn<(message: string) => void>();
+		yield* prepare("pip", warn);
+		expect
+			.soft(spawn.mock.calls.map(([command]) => command))
+			.toEqual(["python", "python3", "/José/python"]);
+		expect.soft(warn).not.toHaveBeenCalled();
+	}),
+);
+
+it.effect.each([
 	["python", { python: missing, python3: missing }, "Put python or python3 on PATH"],
 	["uv", { uv: missing }, "Put uv on PATH"],
-])("explains missing %s without leaking diagnostics", async (_command, failures, hint) => {
-	respond(failures);
-	const warn = vi.fn<(message: string) => void>();
-	await expect(Effect.runPromise(prepare("uv", warn))).rejects.toThrow(/failed/);
-	expect(warn.mock.calls).toEqual([[expect.stringContaining(hint)]]);
-});
-it.each([
+] as const)("explains missing %s without leaking diagnostics", ([_command, failures, hint]) =>
+	Effect.gen(function* () {
+		respond(failures);
+		const warn = vi.fn<(message: string) => void>();
+		const error = yield* Effect.flip(prepare("uv", warn));
+		expect.soft(error.message).toMatch(/failed/);
+		expect.soft(warn.mock.calls).toEqual([[expect.stringContaining(hint)]]);
+	}),
+);
+
+it.effect.each([
 	["pip", "/José/python", "python: No module named pip", "has no pip"],
 	["pip", "/José/python", "Retry(total=0)\nERROR: No matching distribution found", "network"],
 	["pip", "/José/python", "ERROR: ResolutionImpossible", "compatible set of wheels"],
@@ -145,40 +173,56 @@ it.each([
 	["uv", "uv", "error: Request failed\n  cause: client error (Connect)", "network"],
 	["uv", "uv", "error: No solution found when resolving", "compatible set of wheels"],
 	["uv", "uv", "something else", "every dependency has a wheel"],
-])("explains a %s failure from %s reporting %j", async (manager, command, output, advice) => {
-	respond({ [command]: output });
-	const warn = vi.fn<(message: string) => void>();
-	await expect(Effect.runPromise(prepare("uv", warn))).rejects.toThrow(/failed/);
-	expect(warn.mock.calls).toEqual([
-		[expect.stringMatching(new RegExp(`^${manager} failed\\..*${advice}`))],
-	]);
-});
-it("blames the interpreter, not pip, when python exits with an error", async () => {
-	respond({ python: "shim for synthuser:SYNTHPASS failed" });
-	const warn = vi.fn<(message: string) => void>();
-	await expect(Effect.runPromise(prepare("pip", warn))).rejects.toThrow("python failed");
-	expect(spawn).toHaveBeenCalledOnce();
-	expect(warn.mock.calls).toEqual([[expect.stringMatching(/^Python could not start\./)]]);
-	expect(JSON.stringify(warn.mock.calls)).not.toMatch(/pip|wheel|synthuser|SYNTHPASS/);
-});
-it.each([
+] as const)("explains a %s failure from %s reporting %j", ([manager, command, output, advice]) =>
+	Effect.gen(function* () {
+		respond({ [command]: output });
+		const warn = vi.fn<(message: string) => void>();
+		const error = yield* Effect.flip(prepare("uv", warn));
+		expect.soft(error.message).toMatch(/failed/);
+		expect
+			.soft(warn.mock.calls)
+			.toEqual([[expect.stringMatching(new RegExp(`^${manager} failed\\..*${advice}`))]]);
+	}),
+);
+
+it.effect("blames the interpreter, not pip, when python exits with an error", () =>
+	Effect.gen(function* () {
+		respond({ python: "shim for synthuser:SYNTHPASS failed" });
+		const warn = vi.fn<(message: string) => void>();
+		const error = yield* Effect.flip(prepare("pip", warn));
+		expect.soft(error.message).toBe("python failed");
+		expect.soft(spawn).toHaveBeenCalledOnce();
+		expect
+			.soft(warn.mock.calls)
+			.toEqual([[expect.stringMatching(/^Python could not start\./)]]);
+		expect.soft(JSON.stringify(warn.mock.calls)).not.toMatch(/pip|wheel|synthuser|SYNTHPASS/);
+	}),
+);
+
+const leaks = [
 	["repeated by a proxy", "Tunnel connection failed: 407 Denied for synthuser:SYNTHPASS\n"],
 	["split across lines", "Failed to parse: http://synthuser:FIRST/\nSYNTHPASS@127.0.0.1:9\n"],
 	["beside a hash mismatch", "DO NOT MATCH THE HASHES\nhttp://synthuser:FIRST/\nSYNTHPASS@h\n"],
 	["cut off from their URL", "http://synthuser:FIRST\n" + "SYNTHPASS\n".repeat(20)],
-])("keeps credentials out of diagnostics when they are %s", async (_case, output) => {
-	const warn = vi.fn<(message: string) => void>();
-	for (const command of ["uv", "/José/python"]) {
+] as const;
+it.effect.each(
+	leaks.flatMap(([place, output]) => [
+		{ place, output, manager: "uv", command: "uv" },
+		{ place, output, manager: "pip", command: "/José/python" },
+	]),
+)("keeps credentials $place out of $manager diagnostics", ({ command, output }) =>
+	Effect.gen(function* () {
 		respond({ [command]: output });
-		// oxlint-disable-next-line no-await-in-loop -- The runs share one spawn mock.
-		const error = await Effect.runPromise(Effect.flip(prepare("uv", warn)));
-		expect(inspect(error, { depth: null, showHidden: true })).not.toMatch(
-			/synthuser|FIRST|SYNTHPASS/,
-		);
-	}
-	expect(warn).toHaveBeenCalledTimes(2);
-	expect(JSON.stringify(warn.mock.calls)).not.toMatch(/synthuser|FIRST|SYNTHPASS/);
-});
+		const warn = vi.fn<(message: string) => void>();
+		const error = yield* Effect.flip(prepare("uv", warn));
+		expect
+			.soft(inspect(error, { depth: null, showHidden: true }))
+			.not.toMatch(/synthuser|FIRST|SYNTHPASS/);
+		expect.soft(warn).toHaveBeenCalledOnce();
+		expect.soft(JSON.stringify(warn.mock.calls)).not.toMatch(/synthuser|FIRST|SYNTHPASS/);
+	}),
+);
+
 it("stops the process tree and waits for close even after a child error", async () => {
 	const controller = new AbortController();
 	const child = processStub();

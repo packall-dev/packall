@@ -23,7 +23,7 @@
 			"entry": ["scripts/record-index.mjs"],
 		},
 		"packages/pypi-native": {
-			// The opt-in example uses the uv executable on PATH.
+			// The opt-in smoke test runs uv from PATH.
 			"ignoreBinaries": ["uv"],
 		},
 		"packages/cli": {

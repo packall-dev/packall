@@ -1,4 +1,5 @@
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { devNull } from "node:os";
 import { join } from "node:path";
 
@@ -41,7 +42,7 @@ function classify(errors: string): Reason {
 	return signs.find(([sign]) => sign.test(errors))?.[1] ?? Reason.Unknown;
 }
 
-export function run(command: string, args: string[], cwd: string) {
+export function run(command: string, args: readonly string[], cwd: string) {
 	const env = Object.fromEntries(
 		Object.entries(process.env).filter(([key]) => !/^(PIP|UV)_/i.test(key)),
 	);

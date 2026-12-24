@@ -1,9 +1,9 @@
+import { expect, it, vi } from "@effect/vitest";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import { expect, it, vi } from "vitest";
 
 import { allPlatforms, Layout, platformTargets } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
@@ -36,47 +36,48 @@ function fixture(names = ["root.whl", "dependency.whl"]) {
 	return { storage, prepare, released };
 }
 
-it("refuses unapproved, unsupported and non-pin requests before preparation", async () => {
-	const { storage, prepare } = fixture();
-	const request = {
-		specs: [spec],
-		outDir: "/bundle",
-		report: "files",
-		layout: Layout.Dir,
-		experimental: ["pypi-native"],
-	} as const;
-	for (const overrides of [
-		{ experimental: [] },
-		{ options: { "pypi-native": { tool: "other" } } },
-		{ specs: ["a==1\n-r file"] },
-		{ dryRun: true },
-	]) {
-		const run = host.bundle({ ...request, ...overrides }).pipe(Effect.provide(storage));
-		// oxlint-disable-next-line no-await-in-loop -- Share one runner across refusals.
-		await expect(Effect.runPromise(run)).rejects.toMatchObject({ _tag: "BundleError" });
-	}
-	expect(prepare).not.toHaveBeenCalled();
-});
+it.effect.each([
+	["an unapproved manager", { experimental: [] }],
+	["an unsupported tool", { options: { "pypi-native": { tool: "other" } } }],
+	["a spec that is not a pin", { specs: ["a==1\n-r file"] }],
+	["a dry run", { dryRun: true }],
+] as const)("refuses %s before preparation", ([_case, overrides]) =>
+	Effect.gen(function* () {
+		const { storage, prepare } = fixture();
+		const run = host.bundle({
+			specs: [spec],
+			outDir: "/bundle",
+			report: "files",
+			layout: Layout.Dir,
+			experimental: ["pypi-native"],
+			...overrides,
+		});
+		const error = yield* Effect.flip(run.pipe(Effect.provide(storage)));
+		expect.soft(error).toMatchObject({ _tag: "BundleError" });
+		expect.soft(prepare).not.toHaveBeenCalled();
+	}),
+);
 
-it("refuses other target platforms before preparation", async () => {
-	const { storage, prepare } = fixture();
-	const warnings: string[] = [];
-	const run = host.bundle({
-		specs: [spec],
-		outDir: "/bundle",
-		report: "files",
-		experimental: ["pypi-native"],
-		harness: { platforms: platformTargets([{ os: "linux", cpu: "x64" }]) },
-		onEvent: (event) => {
-			if (event.kind === "warning") warnings.push(event.message);
-		},
-	});
-	await expect(Effect.runPromise(run.pipe(Effect.provide(storage)))).rejects.toMatchObject({
-		code: "manager",
-	});
-	expect(warnings).toEqual(["Native wheels target the running Python only."]);
-	expect(prepare).not.toHaveBeenCalled();
-});
+it.effect("refuses other target platforms before preparation", () =>
+	Effect.gen(function* () {
+		const { storage, prepare } = fixture();
+		const warnings: string[] = [];
+		const run = host.bundle({
+			specs: [spec],
+			outDir: "/bundle",
+			report: "files",
+			experimental: ["pypi-native"],
+			harness: { platforms: platformTargets([{ os: "linux", cpu: "x64" }]) },
+			onEvent: (event) => {
+				if (event.kind === "warning") warnings.push(event.message);
+			},
+		});
+		const error = yield* Effect.flip(run.pipe(Effect.provide(storage)));
+		expect.soft(error).toMatchObject({ code: "manager" });
+		expect.soft(warnings).toEqual(["Native wheels target the running Python only."]);
+		expect.soft(prepare).not.toHaveBeenCalled();
+	}),
+);
 
 function bundle(
 	tool: "pip" | "uv",
@@ -103,39 +104,50 @@ function bundle(
 	return result;
 }
 
-it.each(["pip", "uv"] as const)(
+it.effect.each(["pip", "uv"] as const)(
 	"stages the complete %s wheelhouse and releases the workspace",
-	async (tool) => {
-		const { storage, prepare, released } = fixture();
-		const stage = vi.fn<(id: string, bytes: Uint8Array) => void>();
-		const inventory = await Effect.runPromise(
-			bundle(tool, stage).pipe(Effect.provide(storage)),
-		);
-		expect(prepare).toHaveBeenCalledWith(
-			expect.objectContaining({ workspace: "/work", specs: [spec], tool }),
-		);
-		expect(inventory.groups[0]?.requestIds).toEqual([2]);
-		expect(stage.mock.calls.map(([id]) => id)).toEqual(["dependency.whl", "root.whl"]);
-		for (const [id, bytes] of stage.mock.calls) {
-			expect(new TextDecoder().decode(bytes)).toBe("/work/wheels/" + id);
-			expect(inventory.payloads.find((file) => file.id === id)?.hashes).toEqual([]);
-		}
-		expect(inventory.guide?.instructions).toContain(
-			"`python -m pip install --no-index wheels/dependency.whl wheels/root.whl`",
-		);
-		expect(released).toHaveBeenCalledOnce();
-	},
+	(tool) =>
+		Effect.gen(function* () {
+			const { storage, prepare, released } = fixture();
+			const stage = vi.fn<(id: string, bytes: Uint8Array) => void>();
+			const inventory = yield* bundle(tool, stage).pipe(Effect.provide(storage));
+			expect
+				.soft(prepare)
+				.toHaveBeenCalledWith(
+					expect.objectContaining({ workspace: "/work", specs: [spec], tool }),
+				);
+			expect.soft(inventory.groups[0]?.requestIds).toEqual([2]);
+			const staged = stage.mock.calls.map(([id, bytes]) => [
+				id,
+				new TextDecoder().decode(bytes),
+			]);
+			expect.soft(staged).toEqual([
+				["dependency.whl", "/work/wheels/dependency.whl"],
+				["root.whl", "/work/wheels/root.whl"],
+			]);
+			expect.soft(inventory.payloads.map(({ id, hashes }) => ({ id, hashes }))).toEqual([
+				{ id: "dependency.whl", hashes: [] },
+				{ id: "root.whl", hashes: [] },
+			]);
+			expect
+				.soft(inventory.guide?.instructions)
+				.toContain(
+					"`python -m pip install --no-index wheels/dependency.whl wheels/root.whl`",
+				);
+			expect.soft(released).toHaveBeenCalledOnce();
+		}),
 );
 
-it("releases the workspace without staging source distributions", async () => {
-	const { storage, released } = fixture(["bad.tar.gz"]);
-	const stage = vi.fn<() => void>();
-	await expect(
-		Effect.runPromise(bundle("pip", stage).pipe(Effect.provide(storage))),
-	).rejects.toThrow(/only wheels/);
-	expect(stage).not.toHaveBeenCalled();
-	expect(released).toHaveBeenCalledOnce();
-});
+it.effect("releases the workspace without staging source distributions", () =>
+	Effect.gen(function* () {
+		const { storage, released } = fixture(["bad.tar.gz"]);
+		const stage = vi.fn<() => void>();
+		const error = yield* Effect.flip(bundle("pip", stage).pipe(Effect.provide(storage)));
+		expect.soft(String(error)).toMatch(/only wheels/);
+		expect.soft(stage).not.toHaveBeenCalled();
+		expect.soft(released).toHaveBeenCalledOnce();
+	}),
+);
 
 it.each(["input signal", "fiber"])(
 	"stops the runner before releasing its workspace when the %s is cancelled",
