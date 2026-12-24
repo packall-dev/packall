@@ -6,6 +6,8 @@ import { Report } from "./report";
 import { encode, examples, restore } from "./scenario";
 import type { Selection } from "./scenario";
 
+type WorkspaceProps = { hash: string };
+
 function subscribe(listener: () => void) {
 	window.addEventListener("hashchange", listener);
 	return () => window.removeEventListener("hashchange", listener);
@@ -18,11 +20,13 @@ export function Playground() {
 		() => null,
 	);
 	if (hash === null) return null;
+
 	return <Workspace key={hash} hash={hash} />;
 }
 
-function Workspace(props: { hash: string }) {
+function Workspace(props: WorkspaceProps) {
 	const { hash } = props;
+
 	const initial: Selection = {
 		format: 1,
 		build: current.id,
@@ -30,6 +34,7 @@ function Workspace(props: { hash: string }) {
 		scenario: examples["Mixed requests"],
 	};
 	const [selection, setSelection] = useState(() => (hash ? restore(hash) : initial));
+
 	if (!selection)
 		return (
 			<div role={"alert"}>
@@ -40,6 +45,7 @@ function Workspace(props: { hash: string }) {
 				</button>
 			</div>
 		);
+
 	const builds = select(selection);
 	if (typeof builds === "string") {
 		const compare = selection.compare ? previous.id : null;
@@ -59,8 +65,10 @@ function Workspace(props: { hash: string }) {
 			</div>
 		);
 	}
+
 	const { scenario, build, compare } = selection;
 	const other = build === current.id ? previous.id : current.id;
+
 	return (
 		<div
 			className={

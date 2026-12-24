@@ -2,9 +2,18 @@ import { z } from "zod";
 
 export const requestLimit = 12;
 
-const approvals = z.enum(["pypi", "py", "pypi:plan", "pypi:native", "py:*", "uv:*", "host:*", "*"]);
-const ecosystem = z.enum(["npm", "py", "pypi", "uv"]);
-const specSchema = z.enum([
+const ApprovalSchema = z.enum([
+	"pypi",
+	"py",
+	"pypi:plan",
+	"pypi:native",
+	"py:*",
+	"uv:*",
+	"host:*",
+	"*",
+]);
+const EcosystemSchema = z.enum(["npm", "py", "pypi", "uv"]);
+const SpecSchema = z.enum([
 	"requests",
 	"demo==1",
 	"npm:demo",
@@ -15,20 +24,20 @@ const specSchema = z.enum([
 	"py:requests",
 	"js:@a/b@1",
 ]);
-const registration = z.enum(["alongside", "replace", "both", "duplicate", "engines"]);
-const policy = z.enum(["warn", "deny"]);
+const RegistrationSchema = z.enum(["alongside", "replace", "both", "duplicate", "engines"]);
+const PolicySchema = z.enum(["warn", "deny"]);
 
 export const choices = {
-	approvals: approvals.options,
-	ecosystem: ecosystem.options,
-	spec: specSchema.options,
-	registration: registration.options,
-	policy: policy.options,
+	approvals: ApprovalSchema.options,
+	ecosystem: EcosystemSchema.options,
+	spec: SpecSchema.options,
+	registration: RegistrationSchema.options,
+	policy: PolicySchema.options,
 };
 
-const scenarioSchema = z.strictObject({
-	registration,
-	ecosystem,
+const ScenarioSchema = z.strictObject({
+	registration: RegistrationSchema,
+	ecosystem: EcosystemSchema,
 	specs: z
 		.array(
 			z.strictObject({
@@ -36,16 +45,16 @@ const scenarioSchema = z.strictObject({
 					.int()
 					.min(0)
 					.max(requestLimit - 1),
-				spec: specSchema,
+				spec: SpecSchema,
 				skipped: z.boolean(),
 			}),
 		)
 		.max(requestLimit)
 		.refine((items) => new Set(items.map((item) => item.id)).size === items.length),
-	policy,
+	policy: PolicySchema,
 	approve: z
-		.array(approvals)
-		.max(approvals.options.length)
+		.array(ApprovalSchema)
+		.max(ApprovalSchema.options.length)
 		.refine((items) => new Set(items).size === items.length),
 	preview: z.boolean(),
 	strict: z.boolean(),
@@ -53,7 +62,8 @@ const scenarioSchema = z.strictObject({
 	peer: z.boolean(),
 	frozen: z.boolean(),
 });
-export type Scenario = z.infer<typeof scenarioSchema>;
+
+export type Scenario = z.infer<typeof ScenarioSchema>;
 
 const common = {
 	strict: false,
@@ -64,9 +74,11 @@ const common = {
 	policy: "deny",
 	ecosystem: "npm",
 } as const;
-function requests(...specs: z.infer<typeof specSchema>[]) {
+
+function requests(...specs: z.infer<typeof SpecSchema>[]) {
 	return specs.map((spec, id) => ({ id, spec, skipped: false }));
 }
+
 export const examples = {
 	"Mixed requests": {
 		...common,
@@ -110,18 +122,19 @@ export const examples = {
 	},
 } satisfies Record<string, Scenario>;
 
-const linkSchema = z
+const SelectionSchema = z
 	.strictObject({
 		format: z.literal(1),
 		build: z.string(),
 		compare: z.string().nullable(),
-		scenario: scenarioSchema,
+		scenario: ScenarioSchema,
 	})
 	.refine((value) => value.build !== value.compare);
-export type Selection = z.infer<typeof linkSchema>;
+
+export type Selection = z.infer<typeof SelectionSchema>;
 
 export function encode(selection: Selection) {
-	return encodeURIComponent(JSON.stringify(linkSchema.parse(selection)));
+	return encodeURIComponent(JSON.stringify(SelectionSchema.parse(selection)));
 }
 
 export function restore(hash: string) {
@@ -129,7 +142,7 @@ export function restore(hash: string) {
 	try {
 		const raw = decodeURIComponent(hash);
 		const data: unknown = JSON.parse(raw);
-		const parsed = linkSchema.safeParse(data);
+		const parsed = SelectionSchema.safeParse(data);
 		return parsed.success && JSON.stringify(data) === raw ? parsed.data : undefined;
 	} catch {
 		return;

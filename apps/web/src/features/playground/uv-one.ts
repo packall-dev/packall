@@ -10,6 +10,7 @@ const uv = Plugin.make({
 	experimental: [{ id: "native", capabilities: ["plan"] }],
 	prepareBundle: forbidden,
 });
+
 export function propose(scenario: Scenario) {
 	return inspect(scenario, uv);
 }

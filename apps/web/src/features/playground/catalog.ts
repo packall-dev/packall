@@ -3,7 +3,8 @@ import type { Scenario, Selection } from "./scenario";
 
 const revision: string = import.meta.env.VITE_INSPECTION_REVISION || "local";
 const editions = { host: "0.0.0", plugin: "0.0.0", npm: "0.6.1", pypi: "0.0.0" };
-type Build = {
+
+export type Build = {
 	id: string;
 	revision: string;
 	editions: typeof editions;
@@ -15,6 +16,7 @@ type Build = {
 function example(uv: string, load: Build["load"]): Build {
 	return { id: `next-${revision}-example-uv-${uv}`, revision, editions, uv, format: 1, load };
 }
+
 export const current = example("2.0.0", () => import("./uv-two"));
 export const previous = example("1.0.0", () => import("./uv-one"));
 export const catalog = [current, previous];

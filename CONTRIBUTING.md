@@ -73,20 +73,19 @@ The calibration passes only when the model catches a driver that remembers a rev
 
 Open `/playground`, choose **Compare frozen mode** and check **Compare both builds**.
 Example uv 1 lacks `frozen`. Example uv 2 accepts it and asks the host for the
-`pypi:native` approval. Clear `py:*` to see deny block the proposal. Inspection uses
-static metadata. It cannot tell you what a file contains or whether a plugin would
+`pypi:native` approval. Clear `py:*` to see deny block the proposal. Inspection reads
+only static metadata, so it cannot tell you what a file contains or whether a plugin would
 accept the values at run time.
 
-The [catalog](apps/web/src/features/playground/catalog.ts) pairs each inspection build
-with its host, SDK, npm and PyPI editions. Both examples share the same host chunk.
-Until the host and SDK ship, only the moving `next` preview supports inspection.
-Deployed links pin the commit and example versions. A changed revision requires an explicit
-switch. Local builds without a revision omit the share link.
+The [catalog](apps/web/src/features/playground/catalog.ts) lists the builds a visitor can
+inspect, with the host, SDK, npm and PyPI versions behind each. A deployed link pins the
+commit and the example version, and a visitor must choose to open it in another build.
+A local build has no commit to pin, so it shows no link.
 
-For a release, add a literal lazy import for each supported build and record its exact
-editions and scenario format. Measure the additional chunks before retaining three minor
-lines and, after 1.0, the last minor of the previous major. Remove unsafe builds from
-the selectable catalog and keep their IDs in `retiredBuilds` so old links explain why.
+To support a released build, add a literal lazy import for it and record its versions and
+scenario format. Measure the added chunks before you keep three minor lines and, after 1.0,
+the last minor of the previous major. To withdraw an unsafe build, remove it from the
+catalog and add its ID to `retiredBuilds`, so that old links explain why.
 
 ### The conformance snapshots
 

@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import { current, previous } from "../src/features/playground/catalog";
 import { choices, encode, examples, restore } from "../src/features/playground/scenario";
@@ -66,6 +66,7 @@ function skip(page: HTMLElement) {
 }
 
 await Promise.all([current.load(), previous.load()]);
+
 it("requires an explicit switch after a redeploy changes the comparison revision", async () => {
 	const scenario = examples["Compare frozen mode"];
 	const hash = encode({
@@ -102,6 +103,7 @@ it("requires an explicit switch after a redeploy changes the comparison revision
 	expect(page.textContent).toContain("Whole request blocked");
 	expect(page.textContent).toContain("pypi:native");
 });
+
 it.each([
 	{
 		link: "a stale build",
@@ -128,6 +130,7 @@ it.each([
 	);
 	expect(window.location.hash).toBe("#" + hash);
 });
+
 it("names the missing registration behind each refusal", async () => {
 	const scenario = {
 		...examples["Skipped input"],
@@ -137,9 +140,11 @@ it("names the missing registration behind each refusal", async () => {
 	} as const;
 	const page = await renderAt(encode({ format: 1, build: current.id, compare: null, scenario }));
 	await vi.waitFor(() => expect(reports(page)).toHaveLength(1));
-	for (const action of ["set the default ecosystem", "route the file", "set frozen"])
+	for (const action of ["set the default ecosystem", "route the file", "set frozen"]) {
 		expect.soft(page.textContent).toContain(`Cannot ${action} because uv is not registered`);
+	}
 });
+
 it("keeps edits and the pinned comparison when skipping navigation", async () => {
 	const scenario = examples["Compare frozen mode"];
 	const hash = encode({ format: 1, build: current.id, compare: previous.id, scenario });

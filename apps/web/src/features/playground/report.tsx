@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
 
 import type { Host } from "@packall/host";
-import type { catalog } from "./catalog";
+import type { Build } from "./catalog";
 import type { Scenario } from "./scenario";
 
-type Build = (typeof catalog)[number];
+type Props = {
+	build: Build;
+	scenario: Scenario;
+};
+
 type Inspector = Awaited<ReturnType<Build["load"]>>;
+
 function list(values: readonly string[]) {
 	return values.join(", ") || "None";
 }
@@ -31,9 +36,11 @@ function reason(diagnostic: Host.Inspection["diagnostics"][number], scenario: Sc
 	].join(" ");
 }
 
-export function Report(props: { build: Build; scenario: Scenario }) {
+export function Report(props: Props) {
 	const { build, scenario } = props;
+
 	const [inspector, setInspector] = useState<Inspector | null>();
+
 	useEffect(() => {
 		let active = true;
 		void build.load().then(
@@ -49,12 +56,15 @@ export function Report(props: { build: Build; scenario: Scenario }) {
 			active = false;
 		};
 	}, [build]);
+
 	if (inspector === undefined) return <p>Loading inspection build…</p>;
 	if (inspector === null)
 		return <p role={"alert"}>Could not load this build. Reload to retry.</p>;
+
 	const result = inspector.propose(scenario);
 	if (typeof result === "string")
 		return <p role={"alert"}>Proposed registration refused · {result}</p>;
+
 	return (
 		<section
 			className={
@@ -69,9 +79,10 @@ export function Report(props: { build: Build; scenario: Scenario }) {
 				<p>Required · {list(result.required)}</p>
 				<p>Approved · {list(result.approved)}</p>
 			</div>
-			{result.diagnostics.map((d) => (
-				<p key={JSON.stringify(d)} className={"border-l-2 pl-3"}>
-					{d.severity === "error" ? "Refusal" : "Warning"} · {reason(d, scenario)}
+			{result.diagnostics.map((diagnostic) => (
+				<p key={JSON.stringify(diagnostic)} className={"border-l-2 pl-3"}>
+					{diagnostic.severity === "error" ? "Refusal" : "Warning"} ·{" "}
+					{reason(diagnostic, scenario)}
 				</p>
 			))}
 			<h4 className={"font-semibold"}>

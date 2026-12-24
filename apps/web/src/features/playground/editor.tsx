@@ -1,19 +1,27 @@
 import { choices, examples, requestLimit } from "./scenario";
 import type { Scenario } from "./scenario";
 
+type PickProps<T extends string> = {
+	label: string;
+	options: readonly T[];
+	value: T;
+	onChange: (value: T) => void;
+};
+
+type EditorProps = {
+	scenario: Scenario;
+	onChange: (value: Scenario) => void;
+};
+
 function nextId(specs: Scenario["specs"]) {
 	let id = 0;
 	while (specs.some((item) => item.id === id)) id++;
 	return id;
 }
 
-function Pick<T extends string>(props: {
-	label: string;
-	options: readonly T[];
-	value: T;
-	onChange: (value: T) => void;
-}) {
+function Pick<T extends string>(props: PickProps<T>) {
 	const { label, options, value, onChange } = props;
+
 	return (
 		<label className={"grid gap-1"}>
 			{label}
@@ -32,10 +40,14 @@ function Pick<T extends string>(props: {
 	);
 }
 
-export function Editor(props: { scenario: Scenario; onChange: (value: Scenario) => void }) {
+export function Editor(props: EditorProps) {
 	const { scenario, onChange } = props;
-	const update = (change: Partial<Scenario>) => onChange({ ...scenario, ...change });
 	const { specs, approve } = scenario;
+
+	function update(change: Partial<Scenario>) {
+		onChange({ ...scenario, ...change });
+	}
+
 	return (
 		<div className={"space-y-5 text-sm"}>
 			<fieldset className={"flex flex-wrap gap-2"}>
