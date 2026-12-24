@@ -17,60 +17,63 @@ import {
 } from "./workspace.js";
 import type { Project } from "./workspace.js";
 
+const reservedFlags = [
+	"dry-run",
+	"dryrun",
+	"help",
+	"version",
+	"check",
+	"lockfile-check",
+	"save",
+	"write",
+	"frozen-lockfile",
+	"frozenlockfile",
+	"immutable",
+	"prefix",
+	"cwd",
+	"dir",
+	"directory",
+	"global",
+	"location",
+	"modules-dir",
+	"virtual-store-dir",
+	"lockfile-dir",
+	"lockfile",
+	"lockfile-only",
+	"package-lock",
+	"package-lock-only",
+	"save-text-lockfile",
+	"scripts",
+	"ignore-scripts",
+	"script-shell",
+	"pnpmfile",
+	"global-pnpmfile",
+	"config",
+	"userconfig",
+	"globalconfig",
+	"allow-build",
+	"trust",
+	"outdir",
+	"output",
+	"save-lockfile",
+	"use-lockfile",
+	"lockfile-path",
+	"workspace-dir",
+	"ignorescripts",
+];
+
 function reserved(arg: string) {
 	if (!/^(?:--[a-zA-Z0-9][\w.-]*(?:=[^\r\n]*)?|-[a-zA-Z])$/.test(arg)) return true;
-	const name = arg
-		.split("=")[0]
-		?.toLowerCase()
-		.replace(/^--(?:config\.)?(?:no-)?/, "")
+	const [flag = ""] = arg.split("=");
+	if (/^-[CLHSghvV]$/.test(flag)) return true;
+	// npm and pnpm also expand one-letter flags after `--`, so `--aC=x` changes the directory.
+	if (/^--(?=.*[CLHSghv])[acdfghilmnpqrsvwyBCDEFHLOPS]+$/.test(flag)) return true;
+	const name = flag
+		.toLowerCase()
+		.replace(/^--(?:config\.)?(?:no-)*/, "")
 		.replaceAll("_", "-");
-	return (
-		/^-[CghvV]$/.test(arg) ||
-		[
-			"dry-run",
-			"dryrun",
-			"help",
-			"version",
-			"check",
-			"lockfile-check",
-			"save",
-			"write",
-			"frozen-lockfile",
-			"frozenlockfile",
-			"immutable",
-			"prefix",
-			"cwd",
-			"dir",
-			"directory",
-			"global",
-			"location",
-			"modules-dir",
-			"virtual-store-dir",
-			"lockfile-dir",
-			"lockfile",
-			"lockfile-only",
-			"package-lock",
-			"package-lock-only",
-			"save-text-lockfile",
-			"scripts",
-			"ignore-scripts",
-			"script-shell",
-			"pnpmfile",
-			"global-pnpmfile",
-			"config",
-			"userconfig",
-			"globalconfig",
-			"allow-build",
-			"trust",
-			"outdir",
-			"output",
-			"save-lockfile",
-			"use-lockfile",
-			"lockfile-path",
-			"workspace-dir",
-			"ignorescripts",
-		].includes(name ?? "")
-	);
+	// npm accepts any unambiguous prefix, so `--prefi` means `--prefix`.
+	return name !== "workspace" && reservedFlags.some((full) => full.startsWith(name));
 }
 
 function discover(start: string, explicit: Manager | undefined) {

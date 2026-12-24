@@ -71,7 +71,8 @@ function run({ manager, cwd, signal, args }: Options) {
 		throw new Error(
 			"On Windows, arg entries cannot contain quotes, line breaks or % & | < > ! ^.",
 		);
-	const command = [...commandByManager[manager], ...args, "--ignore-scripts"];
+	// Keep it before `args`: npm reads the flag after a bare `--workspace` as its value.
+	const command = [...commandByManager[manager], "--ignore-scripts", ...args];
 	const [bin, ...argv] = windows
 		? (["cmd.exe", "/d", "/v:off", "/c", manager, ...command] as const)
 		: ([manager, ...command] as const);

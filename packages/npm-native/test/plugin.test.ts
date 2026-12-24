@@ -173,6 +173,18 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		"--global",
 		"--config.lockfile=false",
 		"--",
+		"--prefi=../target",
+		"--PREFI=../target",
+		"--no-no-prefix=../target",
+		"--ignore-s=false",
+		"--package-lock-",
+		"--userc=x",
+		"--workspace-d=x",
+		"--C=../target",
+		"--aC=../target",
+		"--g",
+		"--dS",
+		"-L",
 	])("reserves %s", (arg) =>
 		Effect.gen(function* () {
 			const { dir } = yield* scratch;
@@ -180,6 +192,25 @@ layer(NodeServices.layer)("npm-native", (it) => {
 				_tag: "BundleError",
 			});
 			expect(lock).not.toHaveBeenCalled();
+		}),
+	);
+
+	it.effect("forwards flags that only resemble reserved ones", () =>
+		Effect.gen(function* () {
+			const { dir } = yield* scratch;
+			const arg = [
+				"--workspace=web",
+				"--workspaces",
+				"--filter=web",
+				"--prefer-offline",
+				"--legacy-peer-deps",
+				"--lockfile-version=3",
+				"--ca=x",
+				"--no-optional",
+				"-w",
+			];
+			yield* bundle(dir, { manager: "npm", arg });
+			expect(lock).toHaveBeenCalledWith(expect.objectContaining({ args: arg }));
 		}),
 	);
 
@@ -818,6 +849,7 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		[".npmrc", "color=true\n global-pnpmfile = /hooks.cjs", "The pnpmfile setting in .npmrc"],
 		["pnpm-workspace.yaml", "pnpmfile: hooks.cjs", "The pnpmfile setting in pnpm-workspace"],
 		["pnpm-workspace.yaml", "globalPnpmfile: /hooks.cjs", "The pnpmfile setting in pnpm-work"],
+		["pnpm-workspace.yaml", "pnpmfile: ''\nglobalPnpmfile: /h.cjs", "The pnpmfile setting in"],
 	] as const)("rejects pnpm hooks from %s (%j) before spawning", ([name, text, source]) =>
 		Effect.gen(function* () {
 			const { fs, dir } = yield* scratch;
@@ -834,6 +866,23 @@ layer(NodeServices.layer)("npm-native", (it) => {
 			// Only pnpm runs the hooks.
 			yield* bundle(dir, { manager: "npm" }, ["npm-n:" + dir]);
 			expect(lock).toHaveBeenCalledOnce();
+		}),
+	);
+
+	it.effect.each([
+		["catalog: { odd: ./vendor/odd }", false],
+		["catalogs: { old: { odd: 'link:vendor/odd' } }", false],
+		["catalog: { odd: ^1.0.0 }", true],
+	] as const)("rejects only local paths in the pnpm catalog %j", ([yaml, runs]) =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			yield* fs.writeFileString(
+				join(dir, "package.json"),
+				JSON.stringify({ dependencies: { odd: "catalog:" } }),
+			);
+			yield* fs.writeFileString(join(dir, "pnpm-workspace.yaml"), yaml);
+			yield* Effect.exit(bundle(dir, { manager: "pnpm" }, ["npm-n:" + dir]));
+			expect(lock).toHaveBeenCalledTimes(runs ? 1 : 0);
 		}),
 	);
 

@@ -1,6 +1,9 @@
+import { join } from "node:path";
+
 import { NodeServices } from "@effect/platform-node";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
 import { ManagerRunner } from "@packall/npm-native";
@@ -46,6 +49,16 @@ layer(Layer.merge(NodeServices.layer, layerManagerRunner))("layerManagerRunner",
 	it.effect("succeeds when the manager exits cleanly", () =>
 		Effect.gen(function* () {
 			yield* lock(yield* fakeNpm(0, ["npm warn deprecated"]));
+		}),
+	);
+
+	it.effect("disables scripts before arguments that could consume the flag", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const cwd = yield* fakeNpm(0);
+			yield* lock(cwd, ["--workspace"]);
+			const args = yield* fs.readFileString(join(cwd, "args.txt"));
+			expect(args).toContain("--ignore-scripts --workspace");
 		}),
 	);
 

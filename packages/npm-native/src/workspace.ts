@@ -185,7 +185,8 @@ function unsupportedInput(
 	manager: Manager,
 	fromWorkspaceFile = false,
 ) {
-	const declared = dependencyFields.flatMap((field) => Array.from(strings(data[field])));
+	const fields = fromWorkspaceFile ? ["catalog", "catalogs"] : dependencyFields;
+	const declared = fields.flatMap((field) => Array.from(strings(data[field])));
 	// An override of `$name` reuses the direct dependency's spec, which `declared` checks.
 	const overrides = overridesFor(data, manager, fromWorkspaceFile)
 		.flatMap((value) => Array.from(strings(value)))
@@ -256,7 +257,7 @@ export function copyPnpmWorkspace(dir: string, cwd: string) {
 		if (!(yield* fs.exists(file))) return;
 		const text = yield* fs.readFileString(file);
 		const settings: unknown = yield* Effect.try(() => parse(text));
-		if (isRecord(settings) && (settings.pnpmfile ?? settings.globalPnpmfile))
+		if (isRecord(settings) && [settings.pnpmfile, settings.globalPnpmfile].some(Boolean))
 			return yield* Effect.fail(hooksError("The pnpmfile setting in pnpm-workspace.yaml"));
 		const unsupported = isRecord(settings)
 			? unsupportedInput(settings, "pnpm", true)

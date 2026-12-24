@@ -115,9 +115,10 @@ A fresh run copies no source files, so it stops before the manager starts if a p
 ### Pass flags to the manager
 
 Give each flag its own `arg` entry, with values as `--key=value`. Repeated flags keep their order.
-Packall rejects positional arguments, `--`, dry runs, and flags that change the workspace, lifecycle
-scripts or lock generation. On Windows it also rejects shell metacharacters. Pass only flags you
-trust, and no credentials, because other processes may see them.
+Write flag names in full, because Packall rejects abbreviations of the flags it reserves. It also
+rejects positional arguments, `--`, dry runs, and flags that redirect the workspace or change
+lifecycle scripts or lock generation. On Windows it also rejects shell metacharacters. Pass only
+flags you trust, and no credentials, because other processes may see them.
 
 ### Match the registries
 
