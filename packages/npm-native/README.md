@@ -86,6 +86,9 @@ A selected manager must be installed.
 | Bun     | `install --lockfile-only --save-text-lockfile` | text `bun.lock`                                 |
 | UPM     | `lock`                                         | `upm.lock` v1 with registry pins in one project |
 
+Packall cannot read a `pnpm-lock.yaml` that holds two YAML documents. pnpm 12 writes one for a
+project with a `packageManager` field, so a fresh run and a pinned run both fail there.
+
 Yarn is unsupported. Setting `manager` in a Yarn project resolves it fresh, without the pins in
 `yarn.lock`.
 

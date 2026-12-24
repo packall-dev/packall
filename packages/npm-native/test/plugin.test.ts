@@ -1,4 +1,4 @@
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { access, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
@@ -908,15 +908,18 @@ layer(NodeServices.layer)("npm-native", (it) => {
 			yield* fs.makeDirectory(member, { recursive: true });
 			yield* fs.writeFileString(join(dir, "package.json"), "{}");
 			yield* fs.writeFileString(join(member, "package.json"), "{}");
-			yield* fs.writeFileString(workspace, "<<: { packages: [apps/*] }");
-			const copies: string[][] = [];
+			const pinned = "<<: { packages: [apps/*] }\noverrides: { odd: 1.0.0 }\n";
+			yield* fs.writeFileString(workspace, pinned);
+			const staged: string[] = [];
 			lock.mockImplementation(({ cwd }) =>
 				Effect.tryPromise(async () => {
-					copies.push(await readdir(cwd, { recursive: true }));
+					await access(join(cwd, "apps/web/package.json"));
+					staged.push(await readFile(join(cwd, "pnpm-workspace.yaml"), "utf8"));
 				}),
 			);
-			yield* Effect.exit(bundle(dir, { manager: "pnpm" }, ["npm-n:" + dir]));
-			expect(copies).toEqual([expect.arrayContaining([join("apps", "web", "package.json")])]);
+			for (const project of [dir, member])
+				yield* Effect.exit(bundle(project, { manager: "pnpm" }, ["npm-n:" + project]));
+			expect(staged).toEqual([pinned, pinned]);
 
 			lock.mockClear();
 			yield* fs.writeFileString(
