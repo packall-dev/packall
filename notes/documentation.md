@@ -162,10 +162,9 @@ are pending and require the release owner's decisions.
 
 Target `next` for ecosystems work. Keep `.changeset/pre.json` in `beta` mode and never land
 a version commit there. CI validates pushes to `next` but runs `release` only for `main`.
-Existing public versions must already be on npm and new packages (`@packall/npm`, `@packall/pypi`,
-`@packall/plugin`, `@packall/host`, `@packall/npm-native`) stay private. Wait for the stable
-`main` release to succeed before syncing it into `next` through a pull request, so `next` never
-carries a version the registry does not have.
+Existing public versions must already be on npm, and every package new to `next` stays private.
+Wait for the stable `main` release to succeed before syncing it into `next` through a pull
+request, so `next` never carries a version the registry does not have.
 See [the branch procedure](../AGENTS.md#releasing).
 
 `scripts/release-guard.mjs` runs before Changesets publishes. For each public package with

@@ -10,7 +10,8 @@ import { watchErrorCode } from "./error-code.js";
 
 const commandByManager = {
 	npm: ["install", "--package-lock-only", "--no-audit", "--no-fund"],
-	pnpm: ["install", "--lockfile-only", "--no-frozen-lockfile"],
+	// The user's own pnpm configuration can set another lockfile directory.
+	pnpm: ["install", "--lockfile-only", "--no-frozen-lockfile", "--lockfile-dir=."],
 	bun: ["install", "--lockfile-only", "--save-text-lockfile"],
 	upm: ["lock"],
 } as const satisfies Record<Manager, readonly string[]>;

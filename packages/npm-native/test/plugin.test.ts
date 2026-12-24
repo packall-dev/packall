@@ -855,25 +855,30 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		[".npmrc", "pnpmfile=hooks.cjs", "The pnpmfile setting in .npmrc"],
 		[".npmrc", "color=true\n global-pnpmfile = /hooks.cjs", "The pnpmfile setting in .npmrc"],
 		["pnpm-workspace.yaml", "pnpmfile: hooks.cjs", "The pnpmfile setting in pnpm-workspace"],
-		["pnpm-workspace.yaml", "globalPnpmfile: /hooks.cjs", "The pnpmfile setting in pnpm-work"],
-		["pnpm-workspace.yaml", "pnpmfile: ''\nglobalPnpmfile: /h.cjs", "The pnpmfile setting in"],
-	] as const)("rejects pnpm hooks from %s (%j) before spawning", ([name, text, source]) =>
-		Effect.gen(function* () {
-			const { fs, dir } = yield* scratch;
-			yield* fs.writeFileString(
-				join(dir, "package.json"),
-				JSON.stringify({ dependencies: { odd: "1" } }),
-			);
-			yield* fs.writeFileString(join(dir, name), text);
-			const events: Host.BundleEvent[] = [];
-			yield* Effect.flip(bundle(dir, { manager: "pnpm" }, ["npm-n:" + dir], events));
-			expect(events).toContainEqual(warned(source));
-			expect(events).toContainEqual(warned("Pass the project's lockfile instead"));
-			expect(lock).not.toHaveBeenCalled();
-			// Only pnpm runs the hooks.
-			yield* bundle(dir, { manager: "npm" }, ["npm-n:" + dir]);
-			expect(lock).toHaveBeenCalledOnce();
-		}),
+		["pnpm-workspace.yaml", "globalPnpmfile: /hooks.cjs", "The globalPnpmfile setting in pnpm"],
+		["pnpm-workspace.yaml", "pnpmfile: ''\nglobalPnpmfile: /h.cjs", "The globalPnpmfile sett"],
+		["pnpm-workspace.yaml", "<<: { pnpmfile: hooks.cjs }", "The pnpmfile setting in pnpm-work"],
+		["pnpm-workspace.yaml", "lockfileDir: ../target", "The lockfileDir setting in pnpm-work"],
+		["pnpm-workspace.yaml", "<<: { lockfileDir: .. }", "The lockfileDir setting in pnpm-work"],
+	] as const)(
+		"rejects pnpm hooks and lock redirection from %s (%j) before spawning",
+		([name, text, source]) =>
+			Effect.gen(function* () {
+				const { fs, dir } = yield* scratch;
+				yield* fs.writeFileString(
+					join(dir, "package.json"),
+					JSON.stringify({ dependencies: { odd: "1" } }),
+				);
+				yield* fs.writeFileString(join(dir, name), text);
+				const events: Host.BundleEvent[] = [];
+				yield* Effect.flip(bundle(dir, { manager: "pnpm" }, ["npm-n:" + dir], events));
+				expect(events).toContainEqual(warned(source));
+				expect(events).toContainEqual(warned("Pass the project's lockfile instead"));
+				expect(lock).not.toHaveBeenCalled();
+				// Only pnpm reads them.
+				yield* bundle(dir, { manager: "npm" }, ["npm-n:" + dir]);
+				expect(lock).toHaveBeenCalledOnce();
+			}),
 	);
 
 	it.effect.each([

@@ -237,7 +237,7 @@ function pnpmHooks(dir: string) {
 	});
 }
 
-const hooksError = (source: string) =>
+const settingError = (source: string) =>
 	new Error(
 		`${source} is unsupported when resolving fresh. Pass the project's lockfile instead.`,
 	);
@@ -245,9 +245,12 @@ const hooksError = (source: string) =>
 /** Hooks can change the graph, and the scratch directory does not get them. */
 export function rejectPnpmHooks(dir: string) {
 	return Effect.flatMap(pnpmHooks(dir), (source) =>
-		source === undefined ? Effect.void : Effect.fail(hooksError(source)),
+		source === undefined ? Effect.void : Effect.fail(settingError(source)),
 	);
 }
+
+// Hooks can change the graph, and pnpm writes the lock into `lockfileDir` and runs hooks there.
+const unsupportedSettings = ["pnpmfile", "globalPnpmfile", "lockfileDir"] as const;
 
 export function copyPnpmWorkspace(dir: string, cwd: string) {
 	return Effect.gen(function* () {
@@ -256,9 +259,13 @@ export function copyPnpmWorkspace(dir: string, cwd: string) {
 		const file = path.join(dir, "pnpm-workspace.yaml");
 		if (!(yield* fs.exists(file))) return;
 		const text = yield* fs.readFileString(file);
-		const settings: unknown = yield* Effect.try(() => parse(text));
-		if (isRecord(settings) && [settings.pnpmfile, settings.globalPnpmfile].some(Boolean))
-			return yield* Effect.fail(hooksError("The pnpmfile setting in pnpm-workspace.yaml"));
+		// pnpm applies `<<` merge keys.
+		const settings: unknown = yield* Effect.try(() => parse(text, { merge: true }));
+		const setting = isRecord(settings) && unsupportedSettings.find((name) => settings[name]);
+		if (setting)
+			return yield* Effect.fail(
+				settingError(`The ${setting} setting in pnpm-workspace.yaml`),
+			);
 		const unsupported = isRecord(settings)
 			? unsupportedInput(settings, "pnpm", true)
 			: undefined;

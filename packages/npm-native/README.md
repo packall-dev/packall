@@ -111,6 +111,7 @@ A fresh run copies no source files, so it stops before the manager starts if a p
   local package depends on, so list those as separate specs.
 - Patched dependencies. Pass the project's lockfile.
 - pnpm hooks, from `.pnpmfile.cjs`, `.pnpmfile.mjs` or a `pnpmfile` setting. Pass `pnpm-lock.yaml`.
+- A pnpm `lockfileDir` setting. Pass the `pnpm-lock.yaml` in that directory.
 
 ### Pass flags to the manager
 

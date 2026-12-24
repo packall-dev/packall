@@ -8,11 +8,12 @@ import * as Layer from "effect/Layer";
 
 import { ManagerRunner } from "@packall/npm-native";
 import { layerManagerRunner } from "@packall/npm-native/node";
+import type { Manager } from "../src/manager.js";
 import { fakeNpm, windows } from "./fake-npm.js";
 
-const lock = (cwd: string, args: readonly string[] = []) =>
+const lock = (cwd: string, args: readonly string[] = [], manager: Manager = "npm") =>
 	Effect.flatMap(ManagerRunner, (runner) =>
-		runner.lock({ manager: "npm", cwd, args, signal: new AbortController().signal }),
+		runner.lock({ manager, cwd, args, signal: new AbortController().signal }),
 	);
 
 layer(Layer.merge(NodeServices.layer, layerManagerRunner))("layerManagerRunner", (it) => {
@@ -59,6 +60,16 @@ layer(Layer.merge(NodeServices.layer, layerManagerRunner))("layerManagerRunner",
 			yield* lock(cwd, ["--workspace"]);
 			const args = yield* fs.readFileString(join(cwd, "args.txt"));
 			expect(args).toContain("--ignore-scripts --workspace");
+		}),
+	);
+
+	it.effect("pins pnpm's lockfile to the working directory", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const cwd = yield* fakeNpm(0, [], "pnpm");
+			yield* lock(cwd, [], "pnpm");
+			const args = yield* fs.readFileString(join(cwd, "args.txt"));
+			expect(args).toContain("--lockfile-dir=.");
 		}),
 	);
 
