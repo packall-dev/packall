@@ -145,6 +145,13 @@ it("names the missing registration behind each refusal", async () => {
 	}
 });
 
+it("says how to recover from an empty request", async () => {
+	const scenario = { ...examples["Mixed requests"], specs: [] };
+	const page = await renderAt(encode({ format: 1, build: current.id, compare: null, scenario }));
+	await vi.waitFor(() => expect(reports(page)).toHaveLength(1));
+	expect(page.textContent).toContain("Refusal · Add a request or include a file");
+});
+
 it("keeps edits and the pinned comparison when skipping navigation", async () => {
 	const scenario = examples["Compare frozen mode"];
 	const hash = encode({ format: 1, build: current.id, compare: previous.id, scenario });

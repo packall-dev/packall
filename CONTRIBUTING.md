@@ -72,6 +72,7 @@ The calibration passes only when the model catches a driver that remembers a rev
 ### Compare plugin decisions in the browser
 
 Open `/playground`, choose **Compare frozen mode** and check **Compare both builds**.
+Both builds use the same `next` host, so only the example uv plugin differs.
 Example uv 1 lacks `frozen`. Example uv 2 accepts it and asks the host for the
 `pypi:native` approval. Clear `py:*` to see deny block the proposal. Inspection reads
 only static metadata, so it cannot tell you what a file contains or whether a plugin would

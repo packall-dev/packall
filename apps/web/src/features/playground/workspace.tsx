@@ -121,7 +121,8 @@ function Workspace(props: WorkspaceProps) {
 				</p>
 				<p>
 					Both builds use the same host. The example uv 2 descriptor adds an experimental
-					frozen setting. The PyPI plan gate and host preview are examples too.
+					frozen setting. The PyPI plan gate, the host preview and the py: and js:
+					prefixes are examples too. The packall command accepts only npm: and pypi:.
 				</p>
 			</section>
 			<Editor

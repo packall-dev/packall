@@ -15,19 +15,23 @@ function list(values: readonly string[]) {
 	return values.join(", ") || "None";
 }
 
+function unregistered(source: string, ecosystem: string) {
+	if (source === "options") return "Cannot set frozen because uv is not registered";
+
+	const action = source === "inputs" ? "route the file" : "set the default ecosystem";
+	return `Cannot ${action} because ${ecosystem} is not registered`;
+}
+
 function reason(diagnostic: Host.Inspection["diagnostics"][number], scenario: Scenario) {
 	if ("feature" in diagnostic) return `${diagnostic.feature} needs approval`;
 	if (diagnostic.code === "unknown_experimental")
 		return `Unknown approval ${scenario.approve[diagnostic.index]}`;
 	if (diagnostic.code === "unknown_setting")
 		return `Unsupported option on ${diagnostic.registration}: ${diagnostic.registration === "npm" ? "peer" : "frozen"}`;
-	if (diagnostic.code === "unknown_registration") {
-		if (diagnostic.source === "options")
-			return "Cannot set frozen because uv is not registered";
-		const action =
-			diagnostic.source === "inputs" ? "route the file" : "set the default ecosystem";
-		return `Cannot ${action} because ${scenario.ecosystem} is not registered`;
-	}
+	if (diagnostic.code === "unknown_registration")
+		return unregistered(diagnostic.source, scenario.ecosystem);
+	if (diagnostic.code === "input_invalid" && diagnostic.index === undefined)
+		return "Add a request or include a file";
 	return [
 		diagnostic.code.replaceAll("_", " "),
 		diagnostic.registration,
