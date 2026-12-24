@@ -3,8 +3,8 @@ import * as THREE from "three";
 import { box } from "../src/characters.mjs";
 import { add, chrome, glow, label, matte, toy } from "../src/materials.mjs";
 import { random } from "../src/math.mjs";
+import { createTerminal } from "../src/terminal.mjs";
 import { bend, createTube } from "../src/tube.mjs";
-import { createTerminal } from "./terminal.mjs";
 
 /** The islands sit at `-APART` and `APART`, and the gap between them runs from -2 to 2. */
 export const APART = 5;

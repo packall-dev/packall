@@ -422,3 +422,41 @@ export function createGuest(index) {
 		build: (body) => kind.build(body, skin),
 	});
 }
+
+/** A see-through box with a dashed outline: the plugin does not exist. */
+export function createImaginedPlugin() {
+	return createCharacter({
+		color: "#e9edf5",
+		seed: 5.2,
+		tag: "your plugin",
+		tagColor: "#1b2430",
+		limb: "#c3cad8",
+		build(body) {
+			const ghost = toy("#f4f6fb", { transparent: true, opacity: 0.5 });
+			add(body, box(1, 1.06, 0.9, 0.07), ghost, [0, 0.53, 0]);
+			const { position } = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02, 1.08, 0.92))
+				.attributes;
+			const from = new THREE.Vector3();
+			const to = new THREE.Vector3();
+			const dashes = matte("#1b2430");
+			for (let i = 0; i < position.count; i += 2) {
+				from.fromBufferAttribute(position, i);
+				to.fromBufferAttribute(position, i + 1);
+				for (let dash = 0; dash < 6; dash++) {
+					const middle = from.clone().lerp(to, (dash + 0.5) / 6);
+					const size = to.clone().sub(from).divideScalar(9);
+					add(
+						body,
+						new THREE.BoxGeometry(
+							Math.abs(size.x) + 0.028,
+							Math.abs(size.y) + 0.028,
+							Math.abs(size.z) + 0.028,
+						),
+						dashes,
+						[middle.x, middle.y + 0.53, middle.z],
+					);
+				}
+			}
+		},
+	});
+}

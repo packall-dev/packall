@@ -1,0 +1,46 @@
+WEBVTT
+
+NOTE
+The renderer draws these cues, so this file is the only copy of the captions.
+
+00:00.400 --> 00:03.600
+<v narration>This project uses npm and PyPI packages.
+
+00:03.900 --> 00:07.200
+<v narration>It has to install where there is no network.
+
+00:07.600 --> 00:11.300
+<v narration>One command reads both dependency files.
+
+00:11.700 --> 00:14.700
+<v narration>Packall adds what those packages need, too.
+
+00:15.000 --> 00:17.800
+<v narration>The npm tarball and the Python wheels are ready.
+
+00:18.300 --> 00:21.800
+<v narration>One bundle holds both ecosystems.
+
+00:22.300 --> 00:25.400
+<v narration>The manifest lists every package and its files.
+
+00:25.700 --> 00:29.200
+<v narration>It also says why each one is there.
+
+00:29.700 --> 00:32.900
+<v narration>npm and PyPI are plugins.
+
+00:33.200 --> 00:38.100
+<v narration>Your team can register one for another ecosystem.
+
+00:38.700 --> 00:43.100
+<v narration>The host sends each package to its plugin.
+
+00:43.700 --> 00:47.200
+<v narration>Add the ecosystem your team needs.
+
+00:47.400 --> 00:52.000
+<v card>One bundle. Two ecosystems.
+
+00:48.400 --> 00:52.000
+<v link>packall.vercel.app/docs/getting-started

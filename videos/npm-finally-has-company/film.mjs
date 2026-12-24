@@ -1,8 +1,8 @@
 import * as THREE from "three";
 
-import { createNpm, createPypi } from "../src/characters.mjs";
+import { createImaginedPlugin, createNpm, createPypi } from "../src/characters.mjs";
 import { lerp, pop, smooth } from "../src/math.mjs";
-import { createImaginedPlugin, createPlaces } from "./set.mjs";
+import { createPlaces } from "./set.mjs";
 import { NOTIFIED, shots } from "./shots.mjs";
 
 const LIGHTS = {

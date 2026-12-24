@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { clamp } from "../src/math.mjs";
+import { clamp } from "./math.mjs";
 
 const WIDTH = 1920;
 const HEIGHT = 1200;
@@ -25,7 +25,8 @@ function wrapCommand(command) {
 	return lines;
 }
 
-const wrapOutput = (line) => line.match(new RegExp(`.{1,${COLUMNS}}`, "g")) ?? [""];
+const wrapOutput = (line) =>
+	line.replaceAll("\t", "  ").match(new RegExp(`.{1,${COLUMNS}}`, "g")) ?? [""];
 
 /**
  * The lines on screen at `t`. A step types its command from `at` over `typing` seconds, then
@@ -58,7 +59,8 @@ function visibleLines(steps, t) {
 	return lines.slice(-ROWS);
 }
 
-export function createTerminal(title) {
+/** A canvas that a mesh wears as a screen. `clear` paints the background and the title bar. */
+export function createPage() {
 	const canvas = document.createElement("canvas");
 	canvas.width = WIDTH;
 	canvas.height = HEIGHT;
@@ -70,7 +72,7 @@ export function createTerminal(title) {
 	map.anisotropy = 16;
 	const material = new THREE.MeshBasicMaterial({ map, toneMapped: false });
 
-	function draw(steps, t) {
+	function clear(title) {
 		context.fillStyle = "#0f1218";
 		context.fillRect(0, 0, WIDTH, HEIGHT);
 		context.fillStyle = "#1b202a";
@@ -79,6 +81,16 @@ export function createTerminal(title) {
 		context.font = '500 34px "JetBrains Mono"';
 		context.fillStyle = INK.dim;
 		context.fillText(title, 56, 44);
+		map.needsUpdate = true;
+	}
+	return { context, material, clear };
+}
+
+export function createTerminal(title) {
+	const { context, material, clear } = createPage();
+
+	function draw(steps, t) {
+		clear(title);
 		context.font = '500 42px "JetBrains Mono"';
 		for (const [row, line] of visibleLines(steps, t).entries()) {
 			const y = 138 + row * 56;
@@ -101,7 +113,6 @@ export function createTerminal(title) {
 				context.fillRect(x + 4, y - 23, 22, 46);
 			}
 		}
-		map.needsUpdate = true;
 	}
 	return { material, draw };
 }

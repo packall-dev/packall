@@ -32,7 +32,7 @@ export function drawCaptions(context, cues, t) {
 		context.save();
 		const painter =
 			{ title, shout, card, wordmark, narration, footnote, link }[cue.voice] ?? line;
-		painter(context, cue, t);
+		painter(context, cue, t, cues);
 		context.restore();
 	}
 }
@@ -86,13 +86,16 @@ function footnote(context, cue, t) {
 	context.fillText(cue.text, 960, 860);
 }
 
-function link(context, cue, t) {
+/** Sits under the lines of the card on screen with it. */
+function link(context, cue, t, cues) {
+	const behind = cues.find(({ voice, to }) => voice === "card" && to === cue.to);
+	const rows = cardLines(behind).length;
 	context.globalAlpha = smooth(t, cue.from, cue.from + 0.3);
 	context.textAlign = "center";
 	context.textBaseline = "middle";
 	context.fillStyle = "#4fd589";
 	context.font = '500 60px "JetBrains Mono"';
-	context.fillText(cue.text, 960, 640);
+	context.fillText(cue.text, 960, 480 + rows * 160);
 }
 
 function title(context, cue, t) {
@@ -133,14 +136,15 @@ function backdrop(context) {
 	context.fillRect(0, 0, 1920, 1080);
 }
 
+const cardLines = (cue) => cue.text.split(/(?<=\.) /);
+
 function card(context, cue, t) {
 	backdrop(context);
 	context.textAlign = "center";
 	context.textBaseline = "middle";
 	context.fillStyle = "#f3f5f8";
 	context.font = '600 128px "Fredoka"';
-	const lines = cue.text.split(/(?<=\.) /);
-	for (const [index, text] of lines.entries()) {
+	for (const [index, text] of cardLines(cue).entries()) {
 		const at = cue.from + 0.05 + index * 0.45;
 		const y = 460 + index * 160;
 		const k = smooth(t, at, at + 0.3);

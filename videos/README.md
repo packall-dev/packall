@@ -4,11 +4,12 @@ Announcement shorts for packall. Three.js draws each frame from its number, and 
 frames to an MP4. This directory is outside the pnpm workspace. No package or site build uses it,
 and CI does not render it.
 
-| Film                                                             | Length | About                            | Thumbnail |
-| ---------------------------------------------------------------- | ------ | -------------------------------- | --------- |
-| [The Wedding](the-wedding/storyboard.md)                         | 39.6 s | npm welcomes PyPI aboard         | 14.6 s    |
-| [Across the air gap](across-the-air-gap/storyboard.md)           | 30 s   | One bundle installs offline      | 16.1 s    |
-| [npm finally has company](npm-finally-has-company/storyboard.md) | 16.5 s | npm waits for a second ecosystem | 11.2 s    |
+| Film                                                                  | Length | About                                   | Thumbnail |
+| --------------------------------------------------------------------- | ------ | --------------------------------------- | --------- |
+| [The Wedding](the-wedding/storyboard.md)                              | 39.6 s | npm welcomes PyPI aboard                | 14.6 s    |
+| [Across the air gap](across-the-air-gap/storyboard.md)                | 30 s   | One bundle installs offline             | 16.1 s    |
+| [npm finally has company](npm-finally-has-company/storyboard.md)      | 16.5 s | npm waits for a second ecosystem        | 11.2 s    |
+| [One bundle, two ecosystems](one-bundle-two-ecosystems/storyboard.md) | 52 s   | A project packed for an offline machine | 21 s      |
 
 ## Render a film
 
@@ -42,7 +43,8 @@ Each film has its own directory:
 | `shots.mjs`     | The shots in order: camera, acting and staging                     |
 | `film.mjs`      | Builds the scene and lights each shot                              |
 
-`src/` holds what the films share: the characters, the caption styles, and the renderer.
+`src/` holds what the films share: the characters, the caption styles, the
+terminal and the renderer.
 
 Every pose is a function of time. Use `random` and `wander` from `src/math.mjs` for variation:
 `Math.random()` would give a different film on each render.
