@@ -669,10 +669,15 @@ const documents = (...parts: ReadonlyArray<string>) => parts.map((part) => `---\
 describe("parseLockfile — pnpm with a document of its own", () => {
 	const [, manager = "", project = ""] = pnpm12Lock.split(/^---\n/m);
 
+	// pnpm omits the other field when a project sets only `configDependencies`.
+	const configOnly = manager.replace(/^    packageManagerDependencies:\n(?: {6}.*\n)+/m, "");
+
 	it("finds the fixture's two documents", () => {
 		expect.soft(manager).toContain("packageManagerDependencies:");
 		expect.soft(manager).toContain("escape-string-regexp@4.0.0:");
 		expect.soft(project).toContain("debug@4.3.4:");
+		expect.soft(configOnly).toContain("configDependencies:");
+		expect.soft(configOnly).not.toContain("packageManagerDependencies:");
 	});
 
 	it.each([
@@ -728,6 +733,7 @@ describe("parseLockfile — pnpm with a document of its own", () => {
 	it.each([
 		["one document", project],
 		["one document with a start marker", documents(project)],
+		["a pair that pins only configDependencies for pnpm", documents(configOnly, project)],
 		["CRLF line endings", pnpm12Lock.replaceAll("\n", "\r\n")],
 		["a byte order mark", `\uFEFF${pnpm12Lock}`],
 	])("reads the same project from %s", (_, content) => {
@@ -737,13 +743,20 @@ describe("parseLockfile — pnpm with a document of its own", () => {
 		expect.soft(roots(tree)).toEqual(roots(expected));
 	});
 
-	const mixed = manager.replace(
+	const mixedRoot = manager.replace(
 		"    configDependencies:",
 		"    dependencies:\n      debug: 4.3.4\n    configDependencies:",
 	);
+	const mixedMember = manager.replace(
+		"importers:\n",
+		"importers:\n\n  packages/core:\n    dependencies:\n      debug: 4.3.4\n",
+	);
 
-	it("keeps reading one document that lists both kinds of dependency", () => {
-		expect(roots(parseLockfile("pnpm-lock.yaml", mixed))).toEqual(["prod:debug@4.3.4"]);
+	it.each([
+		["the root", mixedRoot],
+		["a member", mixedMember],
+	])("keeps reading one document that also lists project dependencies for %s", (_, content) => {
+		expect(roots(parseLockfile("pnpm-lock.yaml", content))).toEqual(["prod:debug@4.3.4"]);
 	});
 
 	it.each([
@@ -758,7 +771,18 @@ describe("parseLockfile — pnpm with a document of its own", () => {
 			documents(manager, "", project),
 			/holds 3 YAML documents/,
 		],
-		["project dependencies in both", documents(mixed, project), /holds 2 YAML documents/],
+		["root dependencies in both", documents(mixedRoot, project), /holds 2 YAML documents/],
+		["member dependencies in both", documents(mixedMember, project), /holds 2 YAML documents/],
+		[
+			"pnpm's fields in both, at the root",
+			documents(manager, mixedRoot),
+			/holds 2 YAML documents/,
+		],
+		[
+			"pnpm's fields in both, beside a member",
+			documents(manager, mixedMember),
+			/holds 2 YAML documents/,
+		],
 		["a project that is not a mapping", documents(manager, "[]\n"), /not a mapping/],
 		[
 			"broken YAML in pnpm's document",

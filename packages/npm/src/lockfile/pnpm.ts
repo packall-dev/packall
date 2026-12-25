@@ -24,6 +24,7 @@ type PnpmReference = {
 /** pnpm never records peer dependencies against an importer. */
 const ROOT_KINDS = [LockedRootKind.Prod, LockedRootKind.Optional, LockedRootKind.Dev] as const;
 
+const PROJECT_FIELDS = ROOT_KINDS.map((kind) => fieldByRootKind[kind]);
 const MANAGER_FIELDS = ["packageManagerDependencies", "configDependencies"] as const;
 
 const snapshotTable = (root: Record<string, unknown>, version: string) => {
@@ -98,8 +99,11 @@ const parseDocuments = (path: string, content: string): ReadonlyArray<unknown> =
  */
 const projectDocument = (path: string, documents: ReadonlyArray<unknown>): unknown => {
 	const [first, second] = documents;
+	// Skipping a document that also lists project dependencies would drop them.
+	const startsWithManager =
+		importersList(first, MANAGER_FIELDS) && !importersList(first, PROJECT_FIELDS);
 
-	if (!isManagerDocument(first)) {
+	if (!startsWithManager) {
 		if (documents.length <= 1) return first;
 	} else if (documents.length <= 2) {
 		if (second === undefined || second === null) {
@@ -109,7 +113,7 @@ const projectDocument = (path: string, documents: ReadonlyArray<unknown>): unkno
 					"  Run `pnpm install` to add them.",
 			);
 		}
-		if (!isManagerDocument(second)) return second;
+		if (!importersList(second, MANAGER_FIELDS)) return second;
 	}
 
 	throw new LockfileError(
@@ -120,15 +124,12 @@ const projectDocument = (path: string, documents: ReadonlyArray<unknown>): unkno
 	);
 };
 
-const isManagerDocument = (document: unknown): boolean => {
+/** Whether any importer has one of these fields, so a workspace member counts as much as the root. */
+const importersList = (document: unknown, fields: ReadonlyArray<string>): boolean => {
 	const importers = isRecord(document) ? document["importers"] : undefined;
-	const root = isRecord(importers) ? importers["."] : undefined;
-	if (!isRecord(root)) return false;
-
-	// Skipping a document that also lists project dependencies would drop them.
-	return (
-		MANAGER_FIELDS.some((field) => Object.hasOwn(root, field)) &&
-		!ROOT_KINDS.some((kind) => Object.hasOwn(root, fieldByRootKind[kind]))
+	if (!isRecord(importers)) return false;
+	return Object.values(importers).some(
+		(importer) => isRecord(importer) && fields.some((field) => Object.hasOwn(importer, field)),
 	);
 };
 
