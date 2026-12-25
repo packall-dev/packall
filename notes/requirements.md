@@ -87,6 +87,12 @@ candidates need a choice. Select one explicitly when the command cannot ask.
 `pnpm-lock.yaml` may hold two YAML documents: pnpm's own version and `configDependencies`, then the
 project. Only the project's document is read, and the reader rejects any other arrangement.
 
+One install name in several blocks of a `package.json` follows the manager that wrote the lock. npm
+installs the `devDependencies` entry over either other one. pnpm installs `optionalDependencies`, then
+`dependencies`, then `devDependencies`, so its lock is complete without the dev target, and no lock is
+rejected for lacking it. With no lock the manager is unknown: bundle the dev entry and the entry it
+overlaps, since either may be installed.
+
 Pinning applies to **every edge, not only the roots**. A transitive edge re-resolved against
 the registry would grow a version CI never installed — lock `tslib` at 2.6.0, let something
 depending on `tslib@^2` be re-resolved, and the bundle gains a second copy at 2.8.1. So the

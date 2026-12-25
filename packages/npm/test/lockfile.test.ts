@@ -18,6 +18,7 @@ import {
 	Registry,
 	resolveLocked,
 } from "@packall/core";
+import type { NpmEcosystemOptions } from "../src/ecosystem.js";
 import { NpmEcosystem } from "../src/ecosystem.js";
 import { LockfileFormat } from "../src/enums/lockfile-format.js";
 import { parseInputFile } from "../src/input-file.js";
@@ -259,8 +260,9 @@ const resolvePnpm = (
 	selected: LockedTree,
 	lookups: string[] = [],
 	declared?: readonly string[],
-	optional = true,
+	options: Partial<NpmEcosystemOptions> = {},
 ) => {
+	const versions = [...selected.packages.values()].map((pkg) => pkg.version);
 	const registry = Layer.succeed(Registry)({
 		kind: "npm",
 		candidates: () => ["https://registry.test/"],
@@ -274,10 +276,9 @@ const resolvePnpm = (
 				defined(
 					parsePackument(name, {
 						name,
-						versions: {
-							"1.0.0": { dist: dist("1.0.0") },
-							"2.0.0": { dist: dist("2.0.0") },
-						},
+						versions: Object.fromEntries(
+							versions.map((version) => [version, { dist: dist(version) }]),
+						),
 					}),
 				),
 			);
@@ -290,7 +291,7 @@ const resolvePnpm = (
 			...defaultResolveOptions,
 			declared,
 			resolvesFresh: false,
-			ecosystems: makeEcosystems(new NpmEcosystem({ dev: false, optional })),
+			ecosystems: makeEcosystems(new NpmEcosystem({ dev: false, ...options })),
 		}).pipe(
 			Effect.provide(layerRegistries({ [NpmEcosystem.id]: registry })),
 			Effect.provide(layerSilentProgress),
@@ -438,7 +439,7 @@ snapshots:
 			});
 			const lookups: string[] = [];
 			await expect(
-				resolvePnpm(optionalAddon, lookups, manifest.required, optional),
+				resolvePnpm(optionalAddon, lookups, manifest.required, { optional }),
 			).rejects.toMatchObject({
 				_tag: "LockfileIncompleteError",
 				missing: ["addon"],
@@ -454,7 +455,9 @@ snapshots:
 				{ includeDev: false },
 			);
 			expect(overlap.required).toEqual(["good"]);
-			const result = await resolvePnpm(optionalAddon, lookups, overlap.required, optional);
+			const result = await resolvePnpm(optionalAddon, lookups, overlap.required, {
+				optional,
+			});
 			expect(lookups).toEqual(["good"]);
 			expect(result.roots.map((root) => root.closure)).toEqual([["npm:good@1.0.0"]]);
 		},
@@ -794,6 +797,82 @@ describe("parseLockfile — pnpm with a document of its own", () => {
 		const parse = () => parseLockfile("pnpm-lock.yaml", content);
 		expect.soft(parse).toThrow(LockfileError);
 		expect.soft(parse).toThrow(message);
+	});
+});
+
+/** Written by pnpm 12.18.0 and npm 11.12.0 for a workspace of the `members` below. */
+const overlapLock = (name: "pnpm-lock.yaml" | "package-lock.json") =>
+	readFileSync(new URL(`__fixtures__/overlapping-dependencies/${name}`, import.meta.url), "utf8");
+
+describe("a name in more than one dependency block", () => {
+	const members = {
+		direct: {
+			devDependencies: { "is-number": "6.0.0" },
+			optionalDependencies: { "is-number": "7.0.0" },
+		},
+		alias: {
+			devDependencies: { alias: "npm:escape-string-regexp@4.0.0" },
+			optionalDependencies: { alias: "npm:ms@2.1.3" },
+		},
+		equal: {
+			devDependencies: { "is-number": "7.0.0" },
+			optionalDependencies: { "is-number": "7.0.0" },
+		},
+		prod: {
+			dependencies: { alias: "npm:ms@2.1.3" },
+			devDependencies: { alias: "npm:escape-string-regexp@4.0.0" },
+		},
+		// No registry serves is-number 99, so pnpm wrote no pin for it.
+		unpublished: {
+			dependencies: { ms: "2.1.3" },
+			devDependencies: { "is-number": "6.0.0" },
+			optionalDependencies: { "is-number": "99.0.0" },
+		},
+	};
+
+	const bundled = async (
+		file: Parameters<typeof overlapLock>[0],
+		importer: keyof typeof members,
+		options: { readonly dev: boolean; readonly optional: boolean },
+	) => {
+		const lock = parseLockfile(file, overlapLock(file), undefined, { importer });
+		const manifest = parseInputFile("package.json", JSON.stringify(members[importer]), {
+			includeDev: options.dev,
+		});
+		const { packages } = await resolvePnpm(lock, [], manifest.required, options);
+		return packages.map((pkg) => `${pkg.name}@${pkg.version}`).toSorted();
+	};
+
+	it.each([
+		{ importer: "direct", kept: [], optional: ["is-number@7.0.0"] },
+		{ importer: "alias", kept: [], optional: ["ms@2.1.3"] },
+		{ importer: "equal", kept: [], optional: ["is-number@7.0.0"] },
+		{ importer: "prod", kept: ["ms@2.1.3"], optional: [] },
+		{ importer: "unpublished", kept: ["ms@2.1.3"], optional: [] },
+	] as const)(
+		"bundles what pnpm installs for $importer",
+		async ({ importer, kept, optional }) => {
+			const withAndWithoutDev = (follow: boolean) =>
+				Promise.all(
+					[true, false].map((dev) =>
+						bundled("pnpm-lock.yaml", importer, { dev, optional: follow }),
+					),
+				);
+			const all = [...kept, ...optional];
+			expect.soft(await withAndWithoutDev(true)).toEqual([all, all]);
+			expect.soft(await withAndWithoutDev(false)).toEqual([kept, kept]);
+		},
+	);
+
+	it.each([
+		{ importer: "direct", expected: ["is-number@6.0.0"] },
+		{ importer: "alias", expected: ["escape-string-regexp@4.0.0"] },
+		{ importer: "equal", expected: ["is-number@7.0.0"] },
+		{ importer: "unpublished", expected: ["is-number@6.0.0", "ms@2.1.3"] },
+	] as const)("bundles the dev entry npm installs for $importer", async (row) => {
+		expect(
+			await bundled("package-lock.json", row.importer, { dev: true, optional: true }),
+		).toEqual(row.expected);
 	});
 });
 

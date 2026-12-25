@@ -101,6 +101,16 @@ const fromPackageJson = (
 	const required: Array<string> = [];
 	const seen = new Set<string>();
 
+	const prod = parsed.dependencies ?? {};
+	const optional = parsed.optionalDependencies ?? {};
+	// Of entries that share an install name, npm installs the dev one and pnpm another, so a
+	// lockfile may be complete without the dev target.
+	const isRequired = (label: string, name: string): boolean =>
+		label === "dependencies" ||
+		(label === "devDependencies" &&
+			!Object.hasOwn(prod, name) &&
+			!Object.hasOwn(optional, name));
+
 	const collect = (
 		entries: Record<string, string> | undefined,
 		label: string,
@@ -118,7 +128,7 @@ const fromPackageJson = (
 			}
 			// `target.name` rather than the key, so an `npm:` alias is recorded under
 			// the name a lockfile would actually pin it as.
-			if (label === "dependencies" || label === "devDependencies") required.push(target.name);
+			if (isRequired(label, name)) required.push(target.name);
 			const key = `${target.name}|${JSON.stringify(target.selector)}`;
 			if (seen.has(key)) continue;
 			seen.add(key);
@@ -131,7 +141,6 @@ const fromPackageJson = (
 	};
 
 	// npm applies optional overrides by install name, before resolving aliases.
-	const optional = parsed.optionalDependencies ?? {};
 	collect(parsed.dependencies, "dependencies", (name) => Object.hasOwn(optional, name));
 	collect(parsed.optionalDependencies, "optionalDependencies");
 	if (options.includeDev) {
