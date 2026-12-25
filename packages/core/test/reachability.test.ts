@@ -46,7 +46,21 @@ const reachable = (catalog: Catalog, root: string): ReadonlyArray<string> => {
 	return [...reached].toSorted();
 };
 
-it("resolves each root to exactly the packages its edges reach", async () => {
+/** Every root and edge that leads to each of `nodes`, as `root` or the package the edge leaves. */
+const arrivals = (catalog: Catalog, specs: ReadonlyArray<string>, nodes: ReadonlyArray<string>) =>
+	nodes.map((node) => [
+		node,
+		[
+			...(specs.includes(node) ? ["root"] : []),
+			...nodes.filter((from) => {
+				const [name = "", version = ""] = from.split("@");
+				const [target = "", wanted] = node.split("@");
+				return catalog[name]?.[version]?.dependencies?.[target] === wanted;
+			}),
+		].toSorted(),
+	]);
+
+it("resolves each root to exactly the packages its edges reach, with every reason", async () => {
 	await fc.assert(
 		fc.asyncProperty(catalogs, roots, async (catalog, specs) => {
 			const resolution = await Effect.runPromise(
@@ -62,9 +76,14 @@ it("resolves each root to exactly the packages its edges reach", async () => {
 			expect(resolution.roots.map((root) => root.closure.toSorted())).toEqual(
 				expected.map((nodes) => nodes.map((node) => `fake:${node}`)),
 			);
-			expect(resolution.packages.map((pkg) => `${pkg.name}@${pkg.version}`)).toEqual(
-				[...new Set(expected.flat())].toSorted(),
-			);
+			expect(
+				resolution.packages.map((pkg) => [
+					`${pkg.name}@${pkg.version}`,
+					pkg.reasons
+						.map((reason) => (reason._tag === "Root" ? "root" : reason.from))
+						.toSorted(),
+				]),
+			).toEqual(arrivals(catalog, specs, [...new Set(expected.flat())].toSorted()));
 		}),
 		{ seed: 277, numRuns: 200, examples: [[chain, ["a@1.0.0"]]] },
 	);

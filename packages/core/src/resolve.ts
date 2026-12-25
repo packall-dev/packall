@@ -783,8 +783,10 @@ const sharedTasks = (judged: Judgement, emitted: Set<string>): ReadonlyArray<Tas
 	const tasks: Array<Task> = [];
 	for (const { demand } of judged.satisfied) {
 		const shared: Task = { ...demand.task, selector, shared: true };
-		if (emitted.has(taskId(shared))) continue;
-		emitted.add(taskId(shared));
+		// Two edges to one pair are two reasons, so each adds a task.
+		const id = JSON.stringify([taskId(shared), shared.reason]);
+		if (emitted.has(id)) continue;
+		emitted.add(id);
 		tasks.push(shared);
 	}
 	return tasks;
@@ -970,18 +972,11 @@ type WalkRun = {
 	 */
 	readonly demands: Map<string, Array<Demand>>;
 	readonly emitted: Set<string>;
-	/** A package asked for with other features has other edges, so it is expanded once for each set of them. */
-	readonly expanded: Set<string>;
 	/**
-	 * The versions each pair kept, by `taskId`, once an edge has produced a
-	 * package for it, which is also what terminates dependency cycles. Until
-	 * then every edge that asks is judged on its own: an optional edge that
-	 * failed, or one its ecosystem did not include, says nothing about the next
-	 * edge to the same pair. That one may be required, or kept, and dropping it
-	 * would leave the bundle short a package. A later edge to a settled pair is
-	 * still recorded as a demand.
+	 * A package asked for with other features has other edges, so it is expanded
+	 * once for each set of them. This is what ends a dependency cycle.
 	 */
-	readonly kept: Map<string, ReadonlyArray<string>>;
+	readonly expanded: Set<string>;
 };
 
 /**
@@ -1002,23 +997,14 @@ const mergeUnresolved = (
 };
 
 /**
- * The tasks of `frontier` whose pair has kept no versions yet. Each of the
- * others is recorded as a demand on what its pair kept.
- */
-const unsettled = (run: WalkRun, frontier: ReadonlyArray<Task>): ReadonlyArray<Task> => {
-	const pending: Array<Task> = [];
-	for (const task of frontier) {
-		const kept = run.kept.get(taskId(task));
-		if (kept === undefined) pending.push(task);
-		else recordDemand(run, task, kept);
-	}
-	return pending;
-};
-
-/**
  * Records the packages one selected task produced, and adds the edges of
  * each it expands to `next`. Fails when a required task's pair could not be
  * resolved.
+ *
+ * Every task is merged, even one whose pair an earlier edge already asked for.
+ * Each edge is a reason of its own, and is judged on its own: an optional edge
+ * that failed, or one its ecosystem did not include, says nothing about the
+ * next edge to the same pair.
  */
 const mergeTask = (
 	run: WalkRun,
@@ -1034,9 +1020,11 @@ const mergeTask = (
 		const { registry } = selection;
 		const kept = keptFor(task, selection.manifests, options);
 		if (kept.length === 0) return;
-		const versions = kept.map((manifest) => manifest.version);
-		run.kept.set(taskId(task), versions);
-		recordDemand(run, task, versions);
+		recordDemand(
+			run,
+			task,
+			kept.map((manifest) => manifest.version),
+		);
 
 		for (const manifest of kept) {
 			const { ecosystem } = task;
@@ -1091,7 +1079,7 @@ const mergeTask = (
 	});
 
 /**
- * Fetches and selects, concurrently, each pair `pending` asks for that
+ * Fetches and selects, concurrently, each pair `frontier` asks for that
  * `selections` does not hold yet, by the first task to ask for it.
  *
  * A wave selects concurrently and its tasks are merged serially after. That is
@@ -1100,12 +1088,12 @@ const mergeTask = (
  */
 const selectWave = (
 	run: WalkRun,
-	pending: ReadonlyArray<Task>,
+	frontier: ReadonlyArray<Task>,
 	selections: Map<string, Selection>,
 ): Effect.Effect<void, BundlerError, Registries> =>
 	Effect.gen(function* () {
 		const unselected = new Map<string, Task>();
-		for (const task of pending) {
+		for (const task of frontier) {
 			const id = taskId(task);
 			if (!selections.has(id) && !unselected.has(id)) unselected.set(id, task);
 		}
@@ -1147,21 +1135,19 @@ const walk = (
 			demands: new Map(),
 			emitted: new Set(),
 			expanded: new Set(),
-			kept: new Map(),
 		};
 		// A (name, selector) pair is fetched and selected once, however many edges ask for it.
 		const selections = new Map<string, Selection>();
 		let frontier: ReadonlyArray<Task> = seeds;
 
 		while (frontier.length > 0) {
-			const pending = unsettled(run, frontier);
-			yield* selectWave(run, pending, selections);
+			yield* selectWave(run, frontier, selections);
 
 			const next: Array<Task> = [];
 
 			// Merged serially, in the order the edges were found, so what is recorded
 			// does not depend on which request finished first.
-			for (const task of unsettled(run, pending)) {
+			for (const task of frontier) {
 				const selection = selections.get(taskId(task));
 				if (selection !== undefined) yield* mergeTask(run, task, selection, next);
 			}

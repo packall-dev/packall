@@ -1089,6 +1089,28 @@ describe("bundle — the manifest", () => {
 		expect(result.artifacts).toHaveLength(1);
 	});
 
+	it("lists every edge to a package reached at two depths, in one entry", async () => {
+		await runBundle(
+			["a@1.0.0"],
+			{ layout: "dir" },
+			{},
+			{
+				a: { "1.0.0": { dependencies: { b: "1.0.0", c: "1.0.0" } } },
+				b: { "1.0.0": { dependencies: { c: "1.0.0" } } },
+				c: { "1.0.0": {} },
+			},
+		);
+		const manifest: BundleManifest = JSON.parse(
+			readFileSync(join(workDir, "out", "bundle-manifest.json"), "utf8"),
+		);
+
+		expect(manifest.packages.map((pkg) => [pkg.name, pkg.reasons])).toEqual([
+			["a", ["root:a@1.0.0"]],
+			["b", ["prod:a@1.0.0"]],
+			["c", ["prod:a@1.0.0", "prod:b@1.0.0"]],
+		]);
+	});
+
 	it("stores and records a file under the name the registry served it as", async () => {
 		const renamed: Catalog = { app: { "1.0.0": { filename: "app-1.0.0-build.tgz" } } };
 		await runBundle(["app@1.0.0"], { layout: "dir" }, {}, renamed);
