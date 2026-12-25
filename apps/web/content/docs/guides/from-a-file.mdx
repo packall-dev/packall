@@ -48,6 +48,10 @@ $ packall --file package.json
 `package-lock.json` (v1–v3), `npm-shrinkwrap.json`, `pnpm-lock.yaml` (v5, v6, v9) and
 `bun.lock` are all read.
 
+`pnpm-lock.yaml` can also pin pnpm itself and your `configDependencies`, in a YAML document ahead of
+the project's. packall leaves those out and bundles only the project's dependencies. If the
+restricted network needs them, add them as specs: `packall --file package.json pnpm@12.18.0`.
+
 | `--lockfile`           | Behaviour                                                                           |
 | ---------------------- | ----------------------------------------------------------------------------------- |
 | `detect` **(default)** | Nearest lockfile at or above the `package.json`. Says which, or that it found none. |

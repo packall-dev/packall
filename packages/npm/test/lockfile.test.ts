@@ -2,6 +2,8 @@
  * The fixtures hold nested duplicates, aliases, workspace links and peer suffixes, where a naive
  * read gives a plausible graph that pins the wrong versions.
  */
+import { readFileSync } from "node:fs";
+
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
@@ -17,6 +19,7 @@ import {
 	resolveLocked,
 } from "@packall/core";
 import { NpmEcosystem } from "../src/ecosystem.js";
+import { LockfileFormat } from "../src/enums/lockfile-format.js";
 import { parseInputFile } from "../src/input-file.js";
 import { detectLockfile } from "../src/lockfile/detect.js";
 import { stripJsonc } from "../src/lockfile/json.js";
@@ -649,6 +652,124 @@ snapshots:
 		expect(() =>
 			parseLockfile("pnpm-lock.yaml", "lockfileVersion: '9.0'\n\tbad: [", "pnpm"),
 		).toThrow(LockfileError);
+	});
+});
+
+/**
+ * Written by pnpm 12.18.0 for a workspace whose root sets `packageManager` and
+ * `configDependencies`. Its root depends on is-odd, and its members on different versions of debug.
+ */
+const pnpm12Lock = readFileSync(
+	new URL("__fixtures__/pnpm-12-workspace/pnpm-lock.yaml", import.meta.url),
+	"utf8",
+);
+
+const documents = (...parts: ReadonlyArray<string>) => parts.map((part) => `---\n${part}`).join("");
+
+describe("parseLockfile — pnpm with a document of its own", () => {
+	const [, manager = "", project = ""] = pnpm12Lock.split(/^---\n/m);
+
+	it("finds the fixture's two documents", () => {
+		expect.soft(manager).toContain("packageManagerDependencies:");
+		expect.soft(manager).toContain("escape-string-regexp@4.0.0:");
+		expect.soft(project).toContain("debug@4.3.4:");
+	});
+
+	it.each([
+		["detected", undefined],
+		["named", LockfileFormat.Pnpm],
+	])("reads only the project's document when the format is %s", (_, format) => {
+		const tree = parseLockfile("pnpm-lock.yaml", pnpm12Lock, format);
+
+		expect.soft(tree.format).toBe("pnpm");
+		expect.soft(tree.lockfileVersion).toBe("9.0");
+		expect.soft(graph(tree)).toEqual({
+			"debug@2.6.9": ["ms@2.0.0"],
+			"debug@4.3.4": ["ms@2.1.2"],
+			"is-number@6.0.0": [],
+			"is-odd@3.0.1": ["is-number@6.0.0"],
+			"ms@2.0.0": [],
+			"ms@2.1.2": [],
+		});
+		expect
+			.soft(roots(tree))
+			.toEqual(["dev:is-odd@3.0.1", "prod:debug@2.6.9", "prod:debug@4.3.4"]);
+		expect.soft(tree.incomplete).toEqual([]);
+	});
+
+	it.each([
+		[".", ["dev:is-odd@3.0.1"]],
+		["packages/core", ["prod:debug@4.3.4"]],
+		["packages/web", ["prod:debug@2.6.9"]],
+	])("selects the workspace member %s", (importer, expected) => {
+		const options = { importer };
+		expect
+			.soft(roots(parseLockfile("pnpm-lock.yaml", pnpm12Lock, undefined, options)))
+			.toEqual(expected);
+		expect
+			.soft(roots(parseLockfile("pnpm-lock.yaml", pnpm12Lock, "pnpm", options)))
+			.toEqual(expected);
+	});
+
+	it("names the project's members when asked for one it does not have", () => {
+		expect(() =>
+			parseLockfile("pnpm-lock.yaml", pnpm12Lock, "pnpm", { importer: "packages/mobile" }),
+		).toThrow(/does not cover packages\/mobile[\s\S]*packages\/web/);
+	});
+
+	it("reads it as a --file input", () => {
+		const parsed = parseInputFile("pnpm-lock.yaml", pnpm12Lock, { includeDev: false });
+		expect(parsed.specs.map((spec) => spec.raw).toSorted()).toEqual([
+			"debug@2.6.9",
+			"debug@4.3.4",
+		]);
+	});
+
+	it.each([
+		["one document", project],
+		["one document with a start marker", documents(project)],
+		["CRLF line endings", pnpm12Lock.replaceAll("\n", "\r\n")],
+		["a byte order mark", `\uFEFF${pnpm12Lock}`],
+	])("reads the same project from %s", (_, content) => {
+		const tree = parseLockfile("pnpm-lock.yaml", content);
+		const expected = parseLockfile("pnpm-lock.yaml", pnpm12Lock);
+		expect.soft(graph(tree)).toEqual(graph(expected));
+		expect.soft(roots(tree)).toEqual(roots(expected));
+	});
+
+	const mixed = manager.replace(
+		"    configDependencies:",
+		"    dependencies:\n      debug: 4.3.4\n    configDependencies:",
+	);
+
+	it("keeps reading one document that lists both kinds of dependency", () => {
+		expect(roots(parseLockfile("pnpm-lock.yaml", mixed))).toEqual(["prod:debug@4.3.4"]);
+	});
+
+	it.each([
+		["only pnpm's document", documents(manager), /pins only pnpm's own dependencies/],
+		["an empty project document", documents(manager, ""), /pins only pnpm's own dependencies/],
+		["two project documents", documents(project, project), /holds 2 YAML documents/],
+		["two of pnpm's documents", documents(manager, manager), /holds 2 YAML documents/],
+		["the project's document first", documents(project, manager), /holds 2 YAML documents/],
+		["a third document", documents(manager, project, project), /holds 3 YAML documents/],
+		[
+			"an empty document between them",
+			documents(manager, "", project),
+			/holds 3 YAML documents/,
+		],
+		["project dependencies in both", documents(mixed, project), /holds 2 YAML documents/],
+		["a project that is not a mapping", documents(manager, "[]\n"), /not a mapping/],
+		[
+			"broken YAML in pnpm's document",
+			documents(`${manager}bad: [\n`, project),
+			/not valid YAML/,
+		],
+		["broken YAML in the project", documents(manager, `${project}bad: [\n`), /not valid YAML/],
+	])("rejects %s", (_, content, message) => {
+		const parse = () => parseLockfile("pnpm-lock.yaml", content);
+		expect.soft(parse).toThrow(LockfileError);
+		expect.soft(parse).toThrow(message);
 	});
 });
 

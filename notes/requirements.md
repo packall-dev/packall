@@ -84,6 +84,9 @@ specs and a project. A lock pins only the project's graph (FR-7).
 formats. Detection walks up from a project to the nearest directory with locks. Several
 candidates need a choice. Select one explicitly when the command cannot ask.
 
+`pnpm-lock.yaml` may hold two YAML documents: pnpm's own version and `configDependencies`, then the
+project. Only the project's document is read, and the reader rejects any other arrangement.
+
 Pinning applies to **every edge, not only the roots**. A transitive edge re-resolved against
 the registry would grow a version CI never installed — lock `tslib` at 2.6.0, let something
 depending on `tslib@^2` be re-resolved, and the bundle gains a second copy at 2.8.1. So the

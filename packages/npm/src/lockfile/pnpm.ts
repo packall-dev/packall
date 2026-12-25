@@ -1,5 +1,5 @@
 import semver from "semver";
-import { parse as parseYaml } from "yaml";
+import { parseAllDocuments } from "yaml";
 
 import type { LockedEdge, LockedTree } from "@packall/core";
 import { LockfileError, isRecord, lockedKey } from "@packall/core";
@@ -24,6 +24,8 @@ type PnpmReference = {
 /** pnpm never records peer dependencies against an importer. */
 const ROOT_KINDS = [LockedRootKind.Prod, LockedRootKind.Optional, LockedRootKind.Dev] as const;
 
+const MANAGER_FIELDS = ["packageManagerDependencies", "configDependencies"] as const;
+
 const snapshotTable = (root: Record<string, unknown>, version: string) => {
 	if (isRecord(root["snapshots"])) return root["snapshots"];
 	// Before v9, packages held both resolution metadata and the dependency graph.
@@ -36,12 +38,7 @@ export const parsePnpmLockfile = (
 	content: string,
 	importer: string | undefined,
 ): LockedTree<NpmEdgeMetadata> => {
-	let root: unknown;
-	try {
-		root = parseYaml(content);
-	} catch (error) {
-		throw new LockfileError(path, `not valid YAML — ${describeError(error)}`, { cause: error });
-	}
+	const root = projectDocument(path, parseDocuments(path, content));
 	if (!isRecord(root)) {
 		throw new LockfileError(path, "top level is not a mapping");
 	}
@@ -81,6 +78,58 @@ export const parsePnpmLockfile = (
 		}),
 		snapshots: graph,
 	};
+};
+
+const parseDocuments = (path: string, content: string): ReadonlyArray<unknown> => {
+	try {
+		return parseAllDocuments(content).map((document) => {
+			const [error] = document.errors;
+			if (error !== undefined) throw error;
+			return document.toJS();
+		});
+	} catch (error) {
+		throw new LockfileError(path, `not valid YAML — ${describeError(error)}`, { cause: error });
+	}
+};
+
+/**
+ * pnpm can write two documents: its own version and `configDependencies`, then the project. Both
+ * have a `.` importer, so reading the first as the project would bundle pnpm itself.
+ */
+const projectDocument = (path: string, documents: ReadonlyArray<unknown>): unknown => {
+	const [first, second] = documents;
+
+	if (!isManagerDocument(first)) {
+		if (documents.length <= 1) return first;
+	} else if (documents.length <= 2) {
+		if (second === undefined || second === null) {
+			throw new LockfileError(
+				path,
+				"it pins only pnpm's own dependencies, not the project's.\n" +
+					"  Run `pnpm install` to add them.",
+			);
+		}
+		if (!isManagerDocument(second)) return second;
+	}
+
+	throw new LockfileError(
+		path,
+		`it holds ${documents.length} YAML documents, and which one pins the project is unclear.\n` +
+			"  pnpm writes its own dependencies first, then one document for the project.\n" +
+			"  Regenerate the file with `pnpm install`.",
+	);
+};
+
+const isManagerDocument = (document: unknown): boolean => {
+	const importers = isRecord(document) ? document["importers"] : undefined;
+	const root = isRecord(importers) ? importers["."] : undefined;
+	if (!isRecord(root)) return false;
+
+	// Skipping a document that also lists project dependencies would drop them.
+	return (
+		MANAGER_FIELDS.some((field) => Object.hasOwn(root, field)) &&
+		!ROOT_KINDS.some((kind) => Object.hasOwn(root, fieldByRootKind[kind]))
+	);
 };
 
 const edgesOf = (
