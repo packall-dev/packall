@@ -61,7 +61,8 @@
 	"devDependencies": {
 		"@effect/platform-node": "4.1.2",
 		"@effect/vitest": "4.1.2",
-		"effect": "4.1.2"
+		"effect": "4.1.2",
+		"fast-check": "4.11.0"
 	},
 	"peerDependencies": {
 		"effect": "~4.1.2"
