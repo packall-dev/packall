@@ -1196,6 +1196,41 @@ describe("resolve — the environments a root keeps", () => {
 		expect.soft(names(resolution.packages)).not.toContain("shim@1.0.0");
 	});
 
+	// `shim` leads to `lib` only in `legacy`, and both packages stay for `current`.
+	it.each([
+		["dropped where every root leaves it out", ["app@1.0.0"], ["app@1.0.0"]],
+		[
+			"kept where another root keeps it",
+			["app@1.0.0", "other@1.0.0"],
+			["app@1.0.0", "shim@1.0.0"],
+		],
+		[
+			"kept whichever root comes first",
+			["other@1.0.0", "app@1.0.0"],
+			["shim@1.0.0", "app@1.0.0"],
+		],
+	])(
+		"judges a reason only one environment gives by the roots that keep it: %s",
+		async (_, specs, from) => {
+			const resolution = await run(
+				resolve(specs.map(parseSpec), inEnvironments(environments)),
+				{
+					app: {
+						"1.0.0": { dependencies: { native: "1.0.0", shim: "1.0.0", lib: "1.0.0" } },
+					},
+					other: { "1.0.0": { dependencies: { shim: "1.0.0" } } },
+					native: { "1.0.0": { unsuited: ["legacy"] } },
+					shim: { "1.0.0": { dependencies: { lib: "in:legacy@1.0.0" } } },
+					lib: { "1.0.0": {} },
+				},
+			);
+
+			expect(resolution.packages.find((pkg) => pkg.name === "lib")?.reasons).toEqual(
+				from.map((parent) => ({ _tag: "Edge", from: parent, label: "prod" })),
+			);
+		},
+	);
+
 	describe("for each version of a root", () => {
 		const every = (versions: Catalog, resolvedIn: ReadonlyArray<string>) =>
 			run(

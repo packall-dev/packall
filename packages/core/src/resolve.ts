@@ -130,6 +130,8 @@ export type Resolution = {
 
 /** One pending item on the BFS frontier. */
 type Task = {
+	/** Its `taskId`, held because a walk reads it for every edge and tasks outlive one walk. */
+	readonly id: string;
 	readonly ecosystem: string;
 	readonly name: string;
 	readonly selector: Selector;
@@ -246,9 +248,15 @@ const compareResolved =
 /* Walk state                                                                 */
 /* -------------------------------------------------------------------------- */
 
+/** A package as walks find it. Its reasons wait for the walks its roots keep. */
+type FoundPackage = Omit<ResolvedPackage, "reasons">;
+
+/** Each package one walk reached, in the order it did, with the reasons that walk found. */
+type Closure = ReadonlyMap<PackageKey, ReadonlySet<Reason>>;
+
 /** Shared across every walk in a run, so a package walked again costs no network. */
 type WalkState = {
-	readonly resolved: Map<PackageKey, ResolvedPackage>;
+	readonly resolved: Map<PackageKey, FoundPackage>;
 	/** Keyed by `nodeKey` and environment: a package's edges depend on both. */
 	readonly edges: Map<string, ReadonlyArray<Task>>;
 	/** Keyed by ecosystem id and name: two registries can publish the same name. */
@@ -446,11 +454,15 @@ const edgesOf = (
 			continue;
 		}
 
-		tasks.push({
+		const asked = {
 			ecosystem: ecosystemId,
 			name: target.name,
 			selector: target.selector,
 			features: target.features ?? [],
+		};
+		tasks.push({
+			...asked,
+			id: taskId(asked),
 			reason: { _tag: "Edge", from, label: edge.label },
 			edge,
 			optional: !ecosystem.requiresEdge(edge, features, environment),
@@ -499,7 +511,7 @@ const edgesFor = (
 /* -------------------------------------------------------------------------- */
 
 /** What a task asks for, whichever edge asked: a package, a selector and features in one ecosystem. */
-const taskId = (task: Task): string =>
+const taskId = (task: Pick<Task, "ecosystem" | "name" | "selector" | "features">): string =>
 	`${task.ecosystem}:${task.name} ${formatSelector(task.selector)} [${featureKey(task.features)}]`;
 
 /**
@@ -782,12 +794,12 @@ const sharedTasks = (judged: Judgement, emitted: Set<string>): ReadonlyArray<Tas
 	const selector: Selector = { _tag: "Exact", version: judged.version };
 	const tasks: Array<Task> = [];
 	for (const { demand } of judged.satisfied) {
-		const shared: Task = { ...demand.task, selector, shared: true };
+		const id = taskId({ ...demand.task, selector });
 		// Two edges to one pair are two reasons, so each adds a task.
-		const id = JSON.stringify([taskId(shared), shared.reason]);
-		if (emitted.has(id)) continue;
-		emitted.add(id);
-		tasks.push(shared);
+		const edge = JSON.stringify([id, demand.task.reason]);
+		if (emitted.has(edge)) continue;
+		emitted.add(edge);
+		tasks.push({ ...demand.task, id, selector, shared: true });
 	}
 	return tasks;
 };
@@ -936,35 +948,41 @@ const recordDemand = (
 	if (!ecosystemOf(task.ecosystem, run.options.ecosystems).installsOneVersion) return;
 	const key = answerKey(task.ecosystem, task.name);
 	const demand: Demand = { task, versions, ...(failure === undefined ? {} : { failure }) };
-	run.demands.set(key, [...(run.demands.get(key) ?? []), demand]);
+	const demands = run.demands.get(key);
+	if (demands === undefined) run.demands.set(key, [demand]);
+	else demands.push(demand);
 };
 
 /**
  * Adds a package to a walk's `staged` records, starting from what `state`
  * already holds for it. Returns `true` only when neither held it.
  */
-const stage = (
-	state: WalkState,
-	staged: Map<PackageKey, ResolvedPackage>,
-	key: PackageKey,
-	pkg: Omit<ResolvedPackage, "reasons">,
-	reason: Reason,
-): boolean => {
-	const recorded = state.resolved.get(key);
-	if (recorded !== undefined && !staged.has(key)) staged.set(key, recorded);
-	return recordResolved(staged, key, pkg, reason);
+const stage = ({ state, staged }: WalkRun, key: PackageKey, pkg: FoundPackage): boolean => {
+	const found = staged.get(key) ?? state.resolved.get(key);
+	if (found === undefined) {
+		staged.set(key, pkg);
+		return true;
+	}
+	const environments = mergeEnvironments(found.environments, pkg.environments);
+	const { environments: _held, ...rest } = found;
+	staged.set(key, environments === undefined ? rest : { ...rest, environments });
+	return false;
+};
+
+const addReason = (run: WalkRun, key: PackageKey, reason: Reason): void => {
+	const reasons = run.reached.get(key);
+	if (reasons === undefined) run.reached.set(key, new Set([reason]));
+	else reasons.add(reason);
 };
 
 type WalkRun = {
 	readonly state: WalkState;
 	readonly environment: string | undefined;
 	readonly options: ResolveOptions;
-	readonly discovered: Set<PackageKey>;
-	/**
-	 * What this walk resolved, each entry with the reasons `state` already held
-	 * for it. Recorded in `state` when the walk completes.
-	 */
-	readonly staged: Map<PackageKey, ResolvedPackage>;
+	/** The walk's `Closure`. */
+	readonly reached: Map<PackageKey, Set<Reason>>;
+	/** What this walk resolved. Recorded in `state` when the walk completes. */
+	readonly staged: Map<PackageKey, FoundPackage>;
 	fresh: number;
 	/**
 	 * For an ecosystem that installs one version, every task that produced
@@ -977,6 +995,8 @@ type WalkRun = {
 	 * once for each set of them. This is what ends a dependency cycle.
 	 */
 	readonly expanded: Set<string>;
+	/** The pairs, by `taskId`, whose every selected package this walk has recorded and expanded. */
+	readonly settled: Set<string>;
 };
 
 /**
@@ -995,6 +1015,29 @@ const mergeUnresolved = (
 	recordDemand(run, task, [], error);
 	return Effect.void;
 };
+
+/** Reports a package no walk had found before, with a warning where its version is deprecated. */
+const announce = (
+	run: WalkRun,
+	pkg: Pick<FoundPackage, "ecosystem" | "name" | "version">,
+	{ deprecated }: PackageManifest,
+	pendingCount: number,
+): Effect.Effect<void, never, Progress.Progress> =>
+	Effect.gen(function* () {
+		const { state, options } = run;
+		yield* Progress.emit({
+			_tag: "PackageResolved",
+			...Progress.packageFields(pkg, options.ecosystems),
+			resolvedCount: state.resolved.size + run.fresh,
+			pendingCount,
+		});
+		if (deprecated === undefined || deprecated === "") return;
+		const printed = formatPackage(pkg, options.ecosystems);
+		addWarning(state, {
+			from: printed,
+			message: `${printed} is deprecated: ${deprecated}`,
+		});
+	});
 
 /**
  * Records the packages one selected task produced, and adds the edges of
@@ -1032,35 +1075,15 @@ const mergeTask = (
 			const key = keyOf(pkg);
 			const environments =
 				run.environment === undefined ? {} : { environments: [run.environment] };
-			if (
-				stage(
-					state,
-					run.staged,
-					key,
-					{ ...pkg, manifest, registry, ...environments },
-					task.reason,
-				)
-			) {
+			if (stage(run, key, { ...pkg, manifest, registry, ...environments })) {
 				run.fresh += 1;
-				yield* Progress.emit({
-					_tag: "PackageResolved",
-					...Progress.packageFields(pkg, options.ecosystems),
-					resolvedCount: state.resolved.size + run.fresh,
-					pendingCount: next.length,
-				});
-				if (manifest.deprecated !== undefined && manifest.deprecated !== "") {
-					const printed = formatPackage(pkg, options.ecosystems);
-					addWarning(state, {
-						from: printed,
-						message: `${printed} is deprecated: ${manifest.deprecated}`,
-					});
-				}
+				yield* announce(run, pkg, manifest, next.length);
 			}
 
 			// Expand regardless of whether the package is new. A package resolved
 			// during an earlier walk still has to contribute its subtree to
 			// *this* walk's closure; `expanded` stops that from looping.
-			run.discovered.add(key);
+			addReason(run, key, task.reason);
 			const node = nodeKey(key, task.features);
 			if (!run.expanded.has(node)) {
 				run.expanded.add(node);
@@ -1076,7 +1099,29 @@ const mergeTask = (
 				);
 			}
 		}
+		if (kept.length === selection.manifests.length) run.settled.add(task.id);
 	});
+
+/**
+ * `mergeTask` for one more edge to a `settled` pair, which can add only a
+ * demand and a reason. Most edges of a large closure are these, so each is
+ * merged without an Effect of its own.
+ */
+const mergeSettled = (
+	run: WalkRun,
+	task: Task,
+	manifests: ReadonlyArray<PackageManifest>,
+): void => {
+	const kept = keptFor(task, manifests, run.options);
+	if (kept.length === 0) return;
+	recordDemand(
+		run,
+		task,
+		kept.map((manifest) => manifest.version),
+	);
+	for (const { name, version } of kept)
+		addReason(run, packageKey(task.ecosystem, name, version), task.reason);
+};
 
 /**
  * Fetches and selects, concurrently, each pair `frontier` asks for that
@@ -1094,7 +1139,7 @@ const selectWave = (
 	Effect.gen(function* () {
 		const unselected = new Map<string, Task>();
 		for (const task of frontier) {
-			const id = taskId(task);
+			const { id } = task;
 			if (!selections.has(id) && !unselected.has(id)) unselected.set(id, task);
 		}
 		const selected = yield* Effect.forEach(
@@ -1115,26 +1160,28 @@ const selectWave = (
  *
  * The packages it resolves are recorded in `state` once the walk completes,
  * so a walk that fails leaves none of them behind. Warnings are kept either
- * way. The returned array is scoped to *this* walk, which is what makes
- * per-root-version closures possible.
+ * way. The closure and its reasons are scoped to *this* walk, which is what
+ * makes per-root-version closures possible, and lets a root that drops an
+ * environment drop the reasons only its walk found.
  */
 const walk = (
 	state: WalkState,
 	seeds: ReadonlyArray<Task>,
 	environment: string | undefined,
 	options: ResolveOptions,
-): Effect.Effect<ReadonlyArray<PackageKey>, BundlerError, Registries | Progress.Progress> =>
+): Effect.Effect<Closure, BundlerError, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
 		const run: WalkRun = {
 			state,
 			environment,
 			options,
-			discovered: new Set(),
+			reached: new Map(),
 			staged: new Map(),
 			fresh: 0,
 			demands: new Map(),
 			emitted: new Set(),
 			expanded: new Set(),
+			settled: new Set(),
 		};
 		// A (name, selector) pair is fetched and selected once, however many edges ask for it.
 		const selections = new Map<string, Selection>();
@@ -1148,8 +1195,11 @@ const walk = (
 			// Merged serially, in the order the edges were found, so what is recorded
 			// does not depend on which request finished first.
 			for (const task of frontier) {
-				const selection = selections.get(taskId(task));
-				if (selection !== undefined) yield* mergeTask(run, task, selection, next);
+				const selection = selections.get(task.id);
+				if (selection === undefined) continue;
+				if (selection._tag === "Selected" && run.settled.has(task.id))
+					mergeSettled(run, task, selection.manifests);
+				else yield* mergeTask(run, task, selection, next);
 			}
 
 			frontier = next;
@@ -1163,7 +1213,7 @@ const walk = (
 		}
 
 		for (const [key, pkg] of run.staged) state.resolved.set(key, pkg);
-		return [...run.discovered];
+		return run.reached;
 	});
 
 /** What fetching and selecting one pair came to, shared by every edge that asks for it. */
@@ -1281,16 +1331,20 @@ const walkRoot = (
 	fallible: boolean,
 	options: ResolveOptions,
 ): Effect.Effect<
-	Result.Result<ReadonlyArray<PackageKey>, BundlerError>,
+	Result.Result<Closure, BundlerError>,
 	BundlerError,
 	Registries | Progress.Progress
 > =>
 	Effect.gen(function* () {
-		const seed: Task = {
+		const asked = {
 			ecosystem,
 			name: spec.name,
 			selector: { _tag: "Exact", version },
 			features: spec.features ?? [],
+		} as const;
+		const seed: Task = {
+			...asked,
+			id: taskId(asked),
 			reason: { _tag: "Root", spec: formatSpec(spec, options.ecosystems) },
 			optional: false,
 		};
@@ -1369,7 +1423,7 @@ const rootResolution = (
 
 /** What resolving a root in one environment came to: each version's closure, and the first failure kept. */
 type EnvironmentOutcome = {
-	readonly closures: ReadonlyMap<string, ReadonlyArray<PackageKey>>;
+	readonly closures: ReadonlyMap<string, Closure>;
 	readonly failure: BundlerError | undefined;
 };
 
@@ -1401,7 +1455,7 @@ const resolveInEnvironment = (
 			return { closures: new Map(), failure };
 		}
 
-		const closures = new Map<string, ReadonlyArray<PackageKey>>();
+		const closures = new Map<string, Closure>();
 		let failure: BundlerError | undefined;
 		for (const version of selected.success) {
 			const walked = yield* walkRoot(
@@ -1420,10 +1474,7 @@ const resolveInEnvironment = (
 	});
 
 /** Each version's closure, by version, in each environment a root was resolved in. */
-type ClosuresByEnvironment = ReadonlyMap<
-	string | undefined,
-	ReadonlyMap<string, ReadonlyArray<PackageKey>>
->;
+type ClosuresByEnvironment = ReadonlyMap<string | undefined, ReadonlyMap<string, Closure>>;
 
 type Settlement = {
 	readonly kept: ReadonlyMap<string, ReadonlyArray<string | undefined>>;
@@ -1452,7 +1503,7 @@ const settleVersion = (
 	const dropped = rules.settleEnvironments(
 		where.map((environment) => ({
 			environment,
-			manifests: (resolved.get(environment)?.get(version) ?? []).flatMap(
+			manifests: [...(resolved.get(environment)?.get(version)?.keys() ?? [])].flatMap(
 				(key) => state.resolved.get(key)?.manifest ?? [],
 			),
 		})),
@@ -1527,10 +1578,32 @@ const settleEnvironments = (
 	};
 };
 
+/** The environments a package was kept in, and the reasons the walks kept there found for it. */
+type Held = {
+	readonly environments: Set<string | undefined>;
+	readonly reasons: Set<Reason>;
+};
+
+/** Adds to what `held` has for a package. */
+const hold = (
+	held: Map<PackageKey, Held>,
+	key: PackageKey,
+	environments: Iterable<string | undefined>,
+	reasons: Iterable<Reason>,
+): void => {
+	const known = held.get(key);
+	if (known === undefined) {
+		held.set(key, { environments: new Set(environments), reasons: new Set(reasons) });
+		return;
+	}
+	for (const environment of environments) known.environments.add(environment);
+	for (const reason of reasons) known.reasons.add(reason);
+};
+
 type RootOutcome = {
 	readonly root: RootResolution;
-	/** Each package of the root's closure, by key, with the environments it was kept in for the root. */
-	readonly held: ReadonlyMap<PackageKey, ReadonlySet<string | undefined>>;
+	/** Each package of the root's closure, by key, as the root kept it. */
+	readonly held: ReadonlyMap<PackageKey, Held>;
 };
 
 /**
@@ -1553,10 +1626,7 @@ const resolveRoot = (
 		const answer = yield* getPackument(state, ecosystem, spec.name, options);
 		const fallible = environments.length > 1;
 		let failure: BundlerError | undefined;
-		const resolved = new Map<
-			string | undefined,
-			ReadonlyMap<string, ReadonlyArray<PackageKey>>
-		>();
+		const resolved = new Map<string | undefined, ReadonlyMap<string, Closure>>();
 		for (const environment of environments) {
 			const outcome = yield* resolveInEnvironment(
 				state,
@@ -1593,78 +1663,76 @@ const resolveRoot = (
 
 /**
  * Each version's closure across the environments of `resolved` it is kept
- * in, and each package of them with the environments it was kept in.
+ * in, and each package of them as those walks found it.
  */
 const keptClosures = (
 	resolved: ClosuresByEnvironment,
 	kept: ReadonlyMap<string, ReadonlyArray<string | undefined>>,
 ) => {
 	const closures = new Map<string, Set<PackageKey>>();
-	const held = new Map<PackageKey, Set<string | undefined>>();
-	for (const [version, environments] of kept) {
-		for (const environment of environments) {
-			const keys = resolved.get(environment)?.get(version) ?? [];
-			closures.set(version, new Set([...(closures.get(version) ?? []), ...keys]));
-			for (const key of keys) held.set(key, new Set(held.get(key)).add(environment));
+	const held = new Map<PackageKey, Held>();
+	// In the order the walks ran, which is the order a package lists its reasons in.
+	for (const [environment, walked] of resolved) {
+		for (const [version, closure] of walked) {
+			if (kept.get(version)?.includes(environment) !== true) continue;
+			closures.set(version, new Set([...(closures.get(version) ?? []), ...closure.keys()]));
+			for (const [key, reasons] of closure) hold(held, key, [environment], reasons);
 		}
 	}
 	return { closures, held };
 };
 
-/**
- * `pkg` with only the environments of `kept`, and without the reasons a
- * package that is `gone` gave, so long as it keeps one.
- */
-const settledPackage = (
-	pkg: ResolvedPackage,
-	kept: ReadonlySet<string | undefined>,
-	gone: ReadonlySet<string>,
-): ResolvedPackage => {
-	const environments = pkg.environments?.filter((environment) => kept.has(environment));
-	const reasons = pkg.reasons.filter(
-		(reason) => reason._tag === "Root" || !gone.has(reason.from),
-	);
-	const sameEnvironments =
-		environments === undefined || environments.length === pkg.environments?.length;
-	const sameReasons = reasons.length === pkg.reasons.length || reasons.length === 0;
-	if (sameEnvironments && sameReasons) return pkg;
+/** `reasons` with each one once: an edge walked in two environments gives two equal ones. */
+const distinctReasons = (reasons: Iterable<Reason>): ReadonlyArray<Reason> => [
+	...new Map(
+		Array.from(reasons, (reason) => [
+			JSON.stringify(reason._tag === "Root" ? [reason.spec] : [reason.from, reason.label]),
+			reason,
+		]),
+	).values(),
+];
+
+/** A package no graph before this run held, with only the environments and reasons its roots kept. */
+const settledPackage = (pkg: FoundPackage, kept: Held): ResolvedPackage => {
+	const environments = pkg.environments?.filter((each) => kept.environments.has(each));
 	return {
 		...pkg,
-		...(sameEnvironments ? {} : { environments }),
-		...(sameReasons ? {} : { reasons }),
+		...(environments === undefined ? {} : { environments }),
+		reasons: distinctReasons(kept.reasons),
 	};
 };
 
 /**
- * A package of `base` with the environments `base` gave it and those a root
- * kept it in, `kept`. An environment a walk tried and no root kept is not
- * among them.
+ * A package of `base` with the environments and reasons `base` gave it and
+ * those its roots kept, `kept`. An environment a walk tried and no root kept
+ * is not among them.
  */
-const settledBase = (
-	pkg: ResolvedPackage,
-	original: ResolvedPackage,
-	kept: ReadonlySet<string | undefined> = new Set(),
-): ResolvedPackage => {
-	const environments = kept.has(undefined)
+const settledBase = (original: ResolvedPackage, kept: Held | undefined): ResolvedPackage => {
+	if (kept === undefined) return original;
+	const environments = kept.environments.has(undefined)
 		? undefined
 		: mergeEnvironments(
 				original.environments,
-				[...kept].flatMap((each) => each ?? []),
+				[...kept.environments].flatMap((each) => each ?? []),
 			);
-	if (environments === pkg.environments) return pkg;
-	const { environments: _tried, ...rest } = pkg;
-	return environments === undefined ? rest : { ...rest, environments };
+	const { environments: _original, ...rest } = original;
+	return {
+		...rest,
+		...(environments === undefined ? {} : { environments }),
+		reasons: distinctReasons([...original.reasons, ...kept.reasons]),
+	};
 };
 
 /**
  * `state`'s packages once each root has kept the environments it settled
  * on, and the printed names of those that are gone. A package records only
- * the environments a root kept it in, and one no root kept is gone. A
- * package of `base` stays, with its own environments and those a root kept.
+ * the environments a root kept it in and the reasons the walks kept there
+ * found, and one no root kept is gone. A package of `base` stays, with its
+ * own environments and reasons beside those a root kept.
  */
 const settledPackages = (
 	state: WalkState,
-	held: ReadonlyMap<PackageKey, ReadonlySet<string | undefined>>,
+	held: ReadonlyMap<PackageKey, Held>,
 	base: ReadonlyMap<PackageKey, ResolvedPackage>,
 	options: ResolveOptions,
 ): { readonly packages: ReadonlyArray<ResolvedPackage>; readonly gone: ReadonlySet<string> } => {
@@ -1676,8 +1744,8 @@ const settledPackages = (
 	for (const [key, pkg] of state.resolved) {
 		const kept = held.get(key);
 		const original = base.get(key);
-		if (original !== undefined) packages.push(settledBase(pkg, original, kept));
-		else if (kept !== undefined) packages.push(settledPackage(pkg, kept, gone));
+		if (original !== undefined) packages.push(settledBase(original, kept));
+		else if (kept !== undefined) packages.push(settledPackage(pkg, kept));
 	}
 	return { packages, gone };
 };
@@ -1843,14 +1911,13 @@ export const resolveBeside = (
 	Effect.gen(function* () {
 		const state = makeWalkState(base, answers);
 		const roots: Array<RootResolution> = [];
-		const held = new Map<PackageKey, Set<string | undefined>>();
+		const held = new Map<PackageKey, Held>();
 
 		for (const spec of specs) {
 			const outcome = yield* resolveRoot(state, spec, options);
 			roots.push(outcome.root);
-			for (const [key, environments] of outcome.held) {
-				held.set(key, new Set([...(held.get(key) ?? []), ...environments]));
-			}
+			for (const [key, { environments, reasons }] of outcome.held)
+				hold(held, key, environments, reasons);
 		}
 
 		const settled = settledPackages(

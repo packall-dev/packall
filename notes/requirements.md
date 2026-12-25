@@ -825,10 +825,10 @@ Selection uses the index's file requirements, without a second check of core met
 Malformed `Requires-Dist` lines, including unsupported backslash escapes, can disappear.
 Where multiple targets were named, an incompatible one can be omitted. Whether to require
 every explicitly named target remains open. Counts can include work pruned later, warnings
-can survive discarded walks, and a shared choice or omission can have just one recorded
-reason. Root environments summarize the spec across versions. `options.python` reflects
-interpreters kept. A preview can show the same name for roots with different extras.
-`--force-spec` does not expand ranges.
+can survive discarded walks, and an omission can have just one recorded reason. Root
+environments summarize the spec across versions. `options.python` reflects interpreters
+kept. A preview can show the same name for roots with different extras. `--force-spec`
+does not expand ranges.
 
 A fixed command passes a foreign prefix to its own parser. For example, `pypib npm:react`
 reports an invalid Python requirement without suggesting `packall`. `VersionNotFoundError`
