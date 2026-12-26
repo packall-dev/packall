@@ -1,0 +1,19 @@
+WEBVTT
+
+NOTE
+The renderer draws these cues, so this file is the only copy of the captions.
+
+00:00.400 --> 00:03.000
+<v narration>npm waiting for another ecosystem to join Packall
+
+00:03.300 --> 00:05.200
+<v narration>Still waiting…
+
+00:05.700 --> 00:07.300
+<v narration>Any day now.
+
+00:13.500 --> 00:16.500
+<v card>Room for one more?
+
+00:14.300 --> 00:16.500
+<v link>packall.vercel.app/docs/plugin

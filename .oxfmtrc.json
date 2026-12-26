@@ -71,6 +71,8 @@
 		".claude/**",
 		"pnpm-lock.yaml",
 		"apps/web/content/docs/*/versions/[0-9]*/**",
+		// The Tailwind class sorter runs on HTML and cannot load the site's stylesheet from here.
+		"videos/index.html",
 		// Release snapshots must match the CLI's JSON output byte for byte.
 		"apps/web/public/schemas/**"
 	]
