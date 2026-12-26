@@ -53,6 +53,7 @@ export class TreeBuilder {
 	readonly incomplete: Array<string> = [];
 	/** Names dropped on purpose, so an edge into one stays a warning. */
 	private readonly skipped = new Set<string>();
+	private readonly rootIndex = new Map<string, number>();
 	private readonly seenWarnings = new Set<string>();
 
 	add(pkg: LockedPackage<NpmEdgeMetadata>): void {
@@ -71,8 +72,18 @@ export class TreeBuilder {
 	}
 
 	addRoot(root: LockedRoot<NpmEdgeMetadata>): void {
-		if (this.roots.some((existing) => existing.name === root.name)) return;
-		this.roots.push(root);
+		const key = lockedKey(root.name, root.version);
+		const index = this.rootIndex.get(key);
+		if (index === undefined) {
+			this.rootIndex.set(key, this.roots.length);
+			this.roots.push(root);
+		} else if (
+			root.metadata.kind === LockedRootKind.Prod &&
+			this.roots[index]?.metadata.kind !== LockedRootKind.Prod
+		) {
+			// A different member's filterable declaration cannot hide a required version.
+			this.roots[index] = root;
+		}
 	}
 
 	warn(message: string): void {
