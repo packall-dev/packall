@@ -53,6 +53,7 @@ export class TreeBuilder {
 	readonly incomplete: Array<string> = [];
 	/** Names dropped on purpose, so an edge into one stays a warning. */
 	private readonly skipped = new Set<string>();
+	private readonly seenRoots = new Set<string>();
 	private readonly seenWarnings = new Set<string>();
 
 	add(pkg: LockedPackage<NpmEdgeMetadata>): void {
@@ -71,7 +72,9 @@ export class TreeBuilder {
 	}
 
 	addRoot(root: LockedRoot<NpmEdgeMetadata>): void {
-		if (this.roots.some((existing) => existing.name === root.name)) return;
+		const key = lockedKey(root.name, root.version);
+		if (this.seenRoots.has(key)) return;
+		this.seenRoots.add(key);
 		this.roots.push(root);
 	}
 

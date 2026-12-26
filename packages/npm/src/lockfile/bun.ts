@@ -3,7 +3,7 @@ import { isRecord } from "@packall/core";
 import type { NpmEdgeMetadata } from "../enums/edge-kind.js";
 import { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
-import { optionalPeerNames, parseJsonObject, stringRecord } from "./json.js";
+import { optionalPeerNames, parseJsonObject, stringOr, stringRecord } from "./json.js";
 import {
 	asExactVersion,
 	fieldByRootKind,
@@ -41,12 +41,10 @@ export const parseBunLockfile = (
 	const version = String(root["lockfileVersion"] ?? "?");
 	const builder = new TreeBuilder();
 
-	const packages = root["packages"];
-	const entries = isRecord(packages)
-		? collectEntries(builder, packages)
-		: new Map<string, BunEntry>();
-
-	const keys = new Set(entries.keys());
+	const packages = isRecord(root["packages"]) ? root["packages"] : {};
+	const entries = collectEntries(builder, packages);
+	// Workspace links are lookup scopes even though they are not registry packages.
+	const keys = new Set(Object.keys(packages));
 	for (const entry of entries.values()) {
 		builder.add({
 			name: entry.name,
@@ -152,19 +150,14 @@ const collectRoots = (
 ): void => {
 	if (!isRecord(workspaces)) return;
 
-	const selected =
-		member === undefined
-			? Object.values(workspaces)
-			: Object.hasOwn(workspaces, importerKey(member))
-				? [workspaces[importerKey(member)]]
-				: notCovered(path, member, workspacePaths(workspaces));
-
-	for (const workspace of selected) {
+	for (const key of workspaceKeys(workspaces, path, member)) {
+		const workspace = workspaces[key];
 		if (!isRecord(workspace)) continue;
+		const scope = key === "" ? "" : stringOr(workspace["name"], "");
 		for (const kind of ROOT_KINDS) {
 			const declared = stringRecord(workspace[fieldByRootKind[kind]]);
 			for (const [name, specifier] of Object.entries(declared)) {
-				const target = findEntry(entries, keys, "", name);
+				const target = findEntry(entries, keys, scope, name);
 				if (target === undefined) continue;
 				builder.addRoot(lockedRoot(target.name, target.version, kind, specifier));
 			}
@@ -172,8 +165,20 @@ const collectRoots = (
 	}
 };
 
-const workspacePaths = (workspaces: Record<string, unknown>): ReadonlyArray<string> =>
-	Object.keys(workspaces).map((key) => (key === "" ? "." : key));
+const workspaceKeys = (
+	workspaces: Record<string, unknown>,
+	path: string,
+	member: string | undefined,
+): ReadonlyArray<string> => {
+	if (member === undefined) return Object.keys(workspaces);
+	const key = importerKey(member);
+	if (Object.hasOwn(workspaces, key)) return [key];
+	return notCovered(
+		path,
+		member,
+		Object.keys(workspaces).map((name) => (name === "" ? "." : name)),
+	);
+};
 
 /**
  * bun nests with a plain `/`, which package names contain too, so splitting alone could take
