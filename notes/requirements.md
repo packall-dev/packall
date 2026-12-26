@@ -596,8 +596,8 @@ in PEP 691 JSON or PEP 503 HTML.
 **NFR-2 — Main entry points must stay browser-safe.** ✅
 Importing `@packall/npm/command`, `@packall/pypi/command`, `@packall/host/browser` or
 `@packall/host/cli`, `@packall/npm/plugin`, `@packall/pypi/plugin`, or the main entry of
-`@packall/core`, `@packall/npm`, `@packall/pypi`, `@packall/plugin`, `@packall/host`,
-or `@packall/cli`, must pull in no `node:` module and no `process`. Platform
+`@packall/core`, `@packall/npm`, `@packall/pypi`, `@packall/npm-native`, `@packall/plugin`,
+`@packall/host`, or `@packall/cli`, must pull in no `node:` module and no `process`. Platform
 code lives behind a `/node` subpath. The engine reaches the
 outside world only through services — `Registries`, `Progress`, `Archiver`, `FileSystem`,
 `Path`, `Digest`, `Tty`, `Transport`, `Npmrc` — so the platform lives at the edges.

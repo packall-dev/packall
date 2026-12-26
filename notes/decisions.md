@@ -7,6 +7,20 @@ For what the tool must do, see [requirements.md](requirements.md). For the bugs 
 day to find, see [traps.md](traps.md). For how the documentation is organised, see
 [documentation.md](documentation.md).
 
+## The npm manager runs the selected executable directly
+
+[Vite+](https://viteplus.dev/guide/package-management) translates one install command for
+npm, pnpm and Bun. It can infer a manager from a workspace and download the selected version.
+Packall needs each tool's lock-only command, including UPM's separate lock command. Calling
+the installed executables directly keeps manager-specific arguments intact and lets us report
+a missing executable without downloading a toolchain. We maintain the flags for each tool.
+
+The manager writes the lock in a temporary directory. Packall walks the pinned graph and
+fetches the original registry archives. This preserves nested versions, package metadata and
+published checksums. It also means the consumer needs a registry or local file references
+for the transitive dependencies. A copied installation would depend on the producer's linker
+and platform.
+
 ## The table
 
 Several of these were revised while building, and the revision is the interesting half —

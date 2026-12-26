@@ -1,0 +1,81 @@
+{
+	"name": "@packall/npm-native",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Experimental offline bundles prepared by npm, pnpm, Bun or UPM.",
+	"keywords": [
+		"airgap",
+		"bun",
+		"effect",
+		"npm",
+		"offline",
+		"plugin",
+		"pnpm",
+		"upm"
+	],
+	"homepage": "https://packall.vercel.app",
+	"bugs": {
+		"url": "https://github.com/packall-dev/packall/issues"
+	},
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/packall-dev/packall.git",
+		"directory": "packages/npm-native"
+	},
+	"files": [
+		"dist",
+		"src"
+	],
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"@packall/dev.src": "./src/index.ts",
+			"default": "./dist/index.js"
+		},
+		"./node": {
+			"@packall/dev.src": "./src/node/index.ts",
+			"default": "./dist/node/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"publishConfig": {
+		"exports": {
+			".": "./dist/index.js",
+			"./node": "./dist/node/index.js",
+			"./package.json": "./package.json"
+		},
+		"access": "public"
+	},
+	"scripts": {
+		"build": "tsdown",
+		"check": "tsc -p tsconfig.json",
+		"test": "vitest run",
+		"example": "node examples/bundle.mjs",
+		"smoke": "node test/smoke.mjs"
+	},
+	"dependencies": {
+		"@packall/core": "workspace:*",
+		"@packall/npm": "workspace:*",
+		"@packall/plugin": "workspace:*",
+		"minimatch": "^10.2.6",
+		"yaml": "^2.8.1"
+	},
+	"devDependencies": {
+		"@effect/platform-node": "4.1.2",
+		"@effect/vitest": "4.1.2",
+		"@packall/host": "workspace:*",
+		"@packall/pypi": "workspace:*",
+		"effect": "4.1.2"
+	},
+	"peerDependencies": {
+		"effect": "~4.1.2"
+	},
+	"engines": {
+		"node": "^22.22.2 || ^24.15 || >=26"
+	}
+}
