@@ -16,6 +16,7 @@ import {
 
 type BunEntry = {
 	readonly key: string;
+	readonly snapshot: string | undefined;
 	readonly name: string;
 	readonly version: string;
 	readonly dependencies: Readonly<Record<string, string>>;
@@ -42,20 +43,30 @@ export const parseBunLockfile = (
 	const builder = new TreeBuilder();
 
 	const packages = isRecord(root["packages"]) ? root["packages"] : {};
-	const entries = collectEntries(builder, packages);
+	// A single member follows its own copies. A whole workspace needs the union at every depth.
+	const snapshots =
+		importer === undefined
+			? undefined
+			: new Map<string, ReadonlyArray<LockedEdge<NpmEdgeMetadata>>>();
+	const entries = collectEntries(builder, packages, snapshots !== undefined);
 	// Workspace links are lookup scopes even though they are not registry packages.
 	const keys = new Set(Object.keys(packages));
 	for (const entry of entries.values()) {
+		const dependencies = edgesOf(builder, entries, keys, entry);
+		snapshots?.set(entry.key, dependencies);
 		builder.add({
 			name: entry.name,
 			version: entry.version,
-			dependencies: edgesOf(builder, entries, keys, entry),
+			dependencies,
 		});
 	}
 
 	collectRoots(builder, entries, keys, root["workspaces"], path, importer);
 
-	return builder.finish({ format: LockfileFormat.Bun, lockfileVersion: version, path, importer });
+	return {
+		...builder.finish({ format: LockfileFormat.Bun, lockfileVersion: version, path, importer }),
+		snapshots,
+	};
 };
 
 /**
@@ -65,6 +76,7 @@ export const parseBunLockfile = (
 const collectEntries = (
 	builder: TreeBuilder,
 	packages: Record<string, unknown>,
+	scoped: boolean,
 ): Map<string, BunEntry> => {
 	const entries = new Map<string, BunEntry>();
 
@@ -89,6 +101,7 @@ const collectEntries = (
 
 		entries.set(key, {
 			key,
+			snapshot: scoped ? key : undefined,
 			name,
 			version: version.version,
 			dependencies: stringRecord(details["dependencies"]),
@@ -126,7 +139,10 @@ const edgesOf = (
 					builder.dangling(`${entry.name}@${entry.version}`, name);
 				continue;
 			}
-			edges.push(lockedEdge(target.name, target.version, kind));
+			edges.push({
+				...lockedEdge(target.name, target.version, kind),
+				snapshot: target.snapshot,
+			});
 		}
 	};
 
@@ -159,7 +175,10 @@ const collectRoots = (
 			for (const [name, specifier] of Object.entries(declared)) {
 				const target = findEntry(entries, keys, scope, name);
 				if (target === undefined) continue;
-				builder.addRoot(lockedRoot(target.name, target.version, kind, specifier));
+				builder.addRoot({
+					...lockedRoot(target.name, target.version, kind, specifier),
+					snapshot: target.snapshot,
+				});
 			}
 		}
 	}
