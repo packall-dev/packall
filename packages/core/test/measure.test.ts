@@ -703,6 +703,37 @@ describe("what a narrowing would hold, against the narrowed plan", () => {
 	);
 
 	it.effect(
+		"keeps a package a deeper required edge needs, though an optional edge came first",
+		() =>
+			Effect.gen(function* () {
+				const { advertised, narrowed } = yield* advertisedAndNarrowed(
+					{
+						app: {
+							"1.0.0": {
+								dependencies: { loader: "1.0.0" },
+								optionalDependencies: { "bin-linux": "1.0.0", win: "1.0.0" },
+							},
+						},
+						loader: { "1.0.0": { dependencies: { "bin-linux": "1.0.0" } } },
+						"bin-linux": { "1.0.0": { platforms: ["linux-x64"], size: 120 * MB } },
+						win: { "1.0.0": { platforms: ["win32-x64"], size: 10 * MB } },
+					},
+					(ecosystems) =>
+						plan([parseSpec("app@1.0.0")], {
+							...defaultBundleOptions,
+							ecosystems,
+							outDir: "out",
+						}),
+				);
+				expect.soft(advertised).toEqual([
+					{ platform: "linux-x64", bytes: 120 * MB },
+					{ platform: "win32-x64", bytes: 130 * MB },
+				]);
+				expect.soft(narrowed).toEqual(advertised);
+			}),
+	);
+
+	it.effect(
 		"leaves out a lockfile's optional root as narrowing does, and keeps a required one",
 		() =>
 			Effect.gen(function* () {

@@ -79,6 +79,56 @@ describe("resolve — the dependency walk", () => {
 		expect(names(resolution.packages)).toEqual(["a@1.0.0", "b@1.0.0"]);
 	});
 
+	it.each([
+		["a parent first", { b: "1.0.0", c: "1.0.0" }],
+		["the shared dependency first", { c: "1.0.0", b: "1.0.0" }],
+	])(
+		"records every edge to a package reached at two depths, with %s",
+		async (_, dependencies) => {
+			const converging: Catalog = {
+				a: { "1.0.0": { dependencies } },
+				b: { "1.0.0": { dependencies: { c: "1.0.0" } } },
+				c: { "1.0.0": {} },
+			};
+			const resolution = await run(resolve([parseSpec("a@1.0.0")], opts()), converging);
+
+			expect
+				.soft(resolution.packages.map(keyOf))
+				.toEqual(["fake:a@1.0.0", "fake:b@1.0.0", "fake:c@1.0.0"]);
+			expect
+				.soft(defined(resolution.packages.find((pkg) => pkg.name === "c")).reasons)
+				.toEqual([
+					{ _tag: "Edge", from: "a@1.0.0", label: "prod" },
+					{ _tag: "Edge", from: "b@1.0.0", label: "prod" },
+				]);
+		},
+	);
+
+	it("records the edge that closes a cycle, with each package held once", async () => {
+		const cyclic: Catalog = {
+			a: { "1.0.0": { dependencies: { b: "1.0.0" } } },
+			b: { "1.0.0": { dependencies: { a: "1.0.0", b: "1.0.0" } } },
+		};
+		const resolution = await run(resolve([parseSpec("a@1.0.0")], opts()), cyclic);
+
+		expect(resolution.packages.map((pkg) => [pkg.name, pkg.reasons])).toEqual([
+			[
+				"a",
+				[
+					{ _tag: "Root", spec: "a@1.0.0" },
+					{ _tag: "Edge", from: "b@1.0.0", label: "prod" },
+				],
+			],
+			[
+				"b",
+				[
+					{ _tag: "Edge", from: "a@1.0.0", label: "prod" },
+					{ _tag: "Edge", from: "b@1.0.0", label: "prod" },
+				],
+			],
+		]);
+	});
+
 	it("deduplicates a package reached from two roots", async () => {
 		const shared: Catalog = {
 			one: { "1.0.0": { dependencies: { common: "1.0.0" } } },
@@ -541,6 +591,25 @@ describe("resolve — optional dependencies", () => {
 		expect
 			.soft(defined(resolution.packages.find((pkg) => pkg.name === "binding")).reasons)
 			.toEqual([{ _tag: "Edge", from: "second@1.0.0", label: "prod" }]);
+	});
+
+	it("gives no reason for an optional edge narrowed away from a package a required edge brought", async () => {
+		const shared: Catalog = {
+			app: { "1.0.0": { dependencies: { binding: "1.0.0", loader: "1.0.0" } } },
+			loader: { "1.0.0": { optionalDependencies: { binding: "1.0.0" } } },
+			binding: { "1.0.0": { platforms: ["darwin-arm64"] } },
+		};
+		const resolution = await run(
+			resolve(
+				[parseSpec("app@1.0.0")],
+				opts({ ecosystems: fakeEcosystemsWith({ platforms: ["linux-x64"] }) }),
+			),
+			shared,
+		);
+
+		expect(defined(resolution.packages.find((pkg) => pkg.name === "binding")).reasons).toEqual([
+			{ _tag: "Edge", from: "app@1.0.0", label: "prod" },
+		]);
 	});
 
 	it("selects a target once however many edges ask for it, and judges every edge", async () => {
@@ -1127,6 +1196,41 @@ describe("resolve — the environments a root keeps", () => {
 		expect.soft(names(resolution.packages)).not.toContain("shim@1.0.0");
 	});
 
+	// `shim` leads to `lib` only in `legacy`, and both packages stay for `current`.
+	it.each([
+		["dropped where every root leaves it out", ["app@1.0.0"], ["app@1.0.0"]],
+		[
+			"kept where another root keeps it",
+			["app@1.0.0", "other@1.0.0"],
+			["app@1.0.0", "shim@1.0.0"],
+		],
+		[
+			"kept whichever root comes first",
+			["other@1.0.0", "app@1.0.0"],
+			["shim@1.0.0", "app@1.0.0"],
+		],
+	])(
+		"judges a reason only one environment gives by the roots that keep it: %s",
+		async (_, specs, from) => {
+			const resolution = await run(
+				resolve(specs.map(parseSpec), inEnvironments(environments)),
+				{
+					app: {
+						"1.0.0": { dependencies: { native: "1.0.0", shim: "1.0.0", lib: "1.0.0" } },
+					},
+					other: { "1.0.0": { dependencies: { shim: "1.0.0" } } },
+					native: { "1.0.0": { unsuited: ["legacy"] } },
+					shim: { "1.0.0": { dependencies: { lib: "in:legacy@1.0.0" } } },
+					lib: { "1.0.0": {} },
+				},
+			);
+
+			expect(resolution.packages.find((pkg) => pkg.name === "lib")?.reasons).toEqual(
+				from.map((parent) => ({ _tag: "Edge", from: parent, label: "prod" })),
+			);
+		},
+	);
+
 	describe("for each version of a root", () => {
 		const every = (versions: Catalog, resolvedIn: ReadonlyArray<string>) =>
 			run(
@@ -1292,7 +1396,10 @@ describe("resolve — one version in an environment", () => {
 					),
 				).reasons,
 			)
-			.toEqual([{ _tag: "Edge", from: "a@1.0.0", label: "prod" }]);
+			.toEqual([
+				{ _tag: "Edge", from: "a@1.0.0", label: "prod" },
+				{ _tag: "Edge", from: "b@1.0.0", label: "prod" },
+			]);
 		expect.soft(resolution.warnings).toEqual([]);
 	});
 
@@ -1330,6 +1437,16 @@ describe("resolve — one version in an environment", () => {
 		expect
 			.soft(names(resolution.packages))
 			.toEqual(["a@1.0.0", "app@1.0.0", "b@1.0.0", "lib@1.1.0", "lib@2.0.0"]);
+		expect
+			.soft(
+				resolution.packages.flatMap((pkg) =>
+					pkg.name === "lib" ? [[pkg.version, pkg.reasons]] : [],
+				),
+			)
+			.toEqual([
+				["1.1.0", [{ _tag: "Edge", from: "b@1.0.0", label: "prod" }]],
+				["2.0.0", [{ _tag: "Edge", from: "a@1.0.0", label: "prod" }]],
+			]);
 		expect
 			.soft(resolution.warnings.map((warning) => warning.message))
 			.toEqual([
