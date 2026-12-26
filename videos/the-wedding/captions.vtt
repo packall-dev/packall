@@ -1,0 +1,31 @@
+WEBVTT
+
+NOTE
+The renderer draws these cues, so this file is the only copy of the dialogue.
+
+00:00.500 --> 00:02.700
+<v title>The wedding of packall and npm
+
+00:03.000 --> 00:05.900
+<v officiant>Do you, Packall, promise to resolve npm's dependencies…
+
+00:06.100 --> 00:08.200
+<v officiant>…in sickness and in health…
+
+00:08.400 --> 00:10.500
+<v officiant>…online and offline…
+
+00:10.900 --> 00:12.900
+<v officiant>If anyone objects…
+
+00:13.700 --> 00:15.300
+<v shout>I OBJECT!
+
+00:20.900 --> 00:22.900
+<v npm>You coming?
+
+00:35.200 --> 00:37.700
+<v card>One tool. npm and PyPI.
+
+00:37.700 --> 00:39.500
+<v wordmark>packall
