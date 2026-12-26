@@ -1,0 +1,34 @@
+WEBVTT
+
+NOTE
+The renderer draws these cues, so this file is the only copy of the captions.
+
+00:00.300 --> 00:01.900
+<v narration>This machine can reach npm and PyPI.
+
+00:02.000 --> 00:03.600
+<v narration>This one has no network.
+
+00:05.200 --> 00:07.600
+<v narration>How do you install dependencies over here?
+
+00:07.900 --> 00:12.200
+<v narration>Bundle both on the connected machine.
+
+00:12.500 --> 00:14.600
+<v narration>One directory holds npm and PyPI.
+
+00:14.800 --> 00:18.300
+<v narration>Carry it across on approved media.
+
+00:18.600 --> 00:24.000
+<v narration>Install both from the bundle.
+
+00:24.300 --> 00:27.000
+<v narration>Run the project. Still no network.
+
+00:27.200 --> 00:30.000
+<v card>Packed online. Installed across the air gap.
+
+00:27.900 --> 00:30.000
+<v footnote>Recorded in a simulated air gap: a Linux network namespace with no connection.

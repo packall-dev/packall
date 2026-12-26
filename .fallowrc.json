@@ -19,6 +19,8 @@
 		"re-export-cycle": "off",
 		"boundary-violation": "error"
 	},
+	// The films are rendered by hand and have no tests, which the CRAP score counts against them.
+	"ignorePatterns": ["videos/**"],
 	"duplicates": {
 		// A pair of similar blocks is often two concerns that happen to be
 		// written alike; a third copy is a pattern.

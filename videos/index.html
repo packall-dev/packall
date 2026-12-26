@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>packall films</title>
+		<style>
+			@font-face {
+				font-family: "Fredoka";
+				font-weight: 300 700;
+				src: url("./node_modules/@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2");
+			}
+			@font-face {
+				font-family: "JetBrains Mono";
+				font-weight: 100 800;
+				src: url("./node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2");
+			}
+			body {
+				margin: 0;
+				background: #0f1218;
+			}
+			canvas {
+				display: block;
+				width: 100vw;
+			}
+		</style>
+		<script type="importmap">
+			{
+				"imports": {
+					"three": "./node_modules/three/build/three.module.js",
+					"three/addons/": "./node_modules/three/examples/jsm/",
+					"mediabunny": "./node_modules/mediabunny/dist/bundles/mediabunny.mjs"
+				}
+			}
+		</script>
+	</head>
+	<body>
+		<canvas id="stage" width="1920" height="1080"></canvas>
+		<script type="module" src="./src/main.mjs"></script>
+	</body>
+</html>
