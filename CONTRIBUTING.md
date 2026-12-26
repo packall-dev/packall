@@ -69,6 +69,25 @@ In PowerShell, use a separate shell for replay and close it afterward. The repla
 stay set in that shell and would limit the next full run to the same example.
 The calibration passes only when the model catches a driver that remembers a revoked approval.
 
+### Compare plugin decisions in the browser
+
+Open `/playground`, choose **Compare frozen mode** and check **Compare both builds**.
+Both builds use the same `next` host, so only the example uv plugin differs.
+Example uv 1 lacks `frozen`. Example uv 2 accepts it and asks the host for the
+`pypi:native` approval. Clear `py:*` to see deny block the proposal. Inspection reads
+only static metadata, so it cannot tell you what a file contains or whether a plugin would
+accept the values at run time.
+
+The [catalog](apps/web/src/features/playground/catalog.ts) lists the builds a visitor can
+inspect, with the host, SDK, npm and PyPI versions behind each. A deployed link pins the
+commit and the example version, and a visitor must choose to open it in another build.
+A local build has no commit to pin, so it shows no link.
+
+To support a released build, add a literal lazy import for it and record its versions and
+scenario format. Measure the added chunks before you keep three minor lines and, after 1.0,
+the last minor of the previous major. To withdraw an unsafe build, remove it from the
+catalog and add its ID to `retiredBuilds`, so that old links explain why.
+
 ### The conformance snapshots
 
 `packages/cli/e2e/conformance` runs the real command over a table of pinned specs, against

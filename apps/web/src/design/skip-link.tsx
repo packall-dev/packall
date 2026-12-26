@@ -16,7 +16,12 @@ export function SkipLink(props: Props) {
 		if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
 
 		const target = document.querySelector<HTMLElement>(href);
-		if (target) allowFocusUntilBlur(target);
+		if (!target) return;
+		// A fragment can hold a shared scenario. Native navigation would replace it.
+		event.preventDefault();
+		allowFocusUntilBlur(target);
+		target.focus({ preventScroll: true });
+		target.scrollIntoView();
 	}
 
 	return (

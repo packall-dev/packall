@@ -40,6 +40,15 @@ export function Footer() {
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
+							to={"/playground"}
+							activeOptions={exactPath}
+						>
+							Playground
+						</Link>
+						<Link
+							className={
+								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
+							}
 							to={"/about"}
 							activeOptions={exactPath}
 						>

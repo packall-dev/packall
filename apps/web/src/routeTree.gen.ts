@@ -18,6 +18,7 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as MarketingIndexRouteImport } from './routes/_marketing/index'
 import { Route as MarketingAboutRouteImport } from './routes/_marketing/about'
 import { Route as MarketingContactRouteImport } from './routes/_marketing/contact'
+import { Route as MarketingPlaygroundRouteImport } from './routes/_marketing/playground'
 import { Route as MarketingPrivacyRouteImport } from './routes/_marketing/privacy'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
@@ -69,6 +70,11 @@ const MarketingContactRoute = MarketingContactRouteImport.update({
   path: '/contact',
   getParentRoute: () => MarketingRoute,
 } as any)
+const MarketingPlaygroundRoute = MarketingPlaygroundRouteImport.update({
+  id: '/playground',
+  path: '/playground',
+  getParentRoute: () => MarketingRoute,
+} as any)
 const MarketingPrivacyRoute = MarketingPrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/about': typeof MarketingAboutRoute
   '/contact': typeof MarketingContactRoute
+  '/playground': typeof MarketingPlaygroundRoute
   '/privacy': typeof MarketingPrivacyRoute
   '/api/search': typeof ApiSearchRoute
   '/docs/$': typeof DocsSplatRoute
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/about': typeof MarketingAboutRoute
   '/contact': typeof MarketingContactRoute
+  '/playground': typeof MarketingPlaygroundRoute
   '/privacy': typeof MarketingPrivacyRoute
   '/api/search': typeof ApiSearchRoute
   '/docs/$': typeof DocsSplatRoute
@@ -142,6 +150,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/_marketing/about': typeof MarketingAboutRoute
   '/_marketing/contact': typeof MarketingContactRoute
+  '/_marketing/playground': typeof MarketingPlaygroundRoute
   '/_marketing/privacy': typeof MarketingPrivacyRoute
   '/api/search': typeof ApiSearchRoute
   '/docs/$': typeof DocsSplatRoute
@@ -161,6 +170,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/about'
     | '/contact'
+    | '/playground'
     | '/privacy'
     | '/api/search'
     | '/docs/$'
@@ -176,6 +186,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/about'
     | '/contact'
+    | '/playground'
     | '/privacy'
     | '/api/search'
     | '/docs/$'
@@ -193,6 +204,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/_marketing/about'
     | '/_marketing/contact'
+    | '/_marketing/playground'
     | '/_marketing/privacy'
     | '/api/search'
     | '/docs/$'
@@ -278,6 +290,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MarketingContactRouteImport
       parentRoute: typeof MarketingRoute
     }
+    '/_marketing/playground': {
+      id: '/_marketing/playground'
+      path: '/playground'
+      fullPath: '/playground'
+      preLoaderRoute: typeof MarketingPlaygroundRouteImport
+      parentRoute: typeof MarketingRoute
+    }
     '/_marketing/privacy': {
       id: '/_marketing/privacy'
       path: '/privacy'
@@ -326,6 +345,7 @@ declare module '@tanstack/react-router' {
 interface MarketingRouteChildren {
   MarketingAboutRoute: typeof MarketingAboutRoute
   MarketingContactRoute: typeof MarketingContactRoute
+  MarketingPlaygroundRoute: typeof MarketingPlaygroundRoute
   MarketingPrivacyRoute: typeof MarketingPrivacyRoute
   MarketingIndexRoute: typeof MarketingIndexRoute
   MarketingBlogSlugRoute: typeof MarketingBlogSlugRoute
@@ -335,6 +355,7 @@ interface MarketingRouteChildren {
 const MarketingRouteChildren: MarketingRouteChildren = {
   MarketingAboutRoute: MarketingAboutRoute,
   MarketingContactRoute: MarketingContactRoute,
+  MarketingPlaygroundRoute: MarketingPlaygroundRoute,
   MarketingPrivacyRoute: MarketingPrivacyRoute,
   MarketingIndexRoute: MarketingIndexRoute,
   MarketingBlogSlugRoute: MarketingBlogSlugRoute,

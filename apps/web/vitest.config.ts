@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 
+import { defaultClientConditions } from "vite";
 import { defineConfig } from "vitest/config";
 
 import baseTsConfig from "../../tsconfig.base.json" with { type: "json" };
@@ -28,6 +29,7 @@ export default defineConfig({
 	},
 	resolve: {
 		tsconfigPaths: true,
+		conditions: [...customConditions, ...defaultClientConditions],
 	},
 	ssr: {
 		resolve: {

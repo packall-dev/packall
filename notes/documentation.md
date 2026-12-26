@@ -179,9 +179,10 @@ It does not check the branch's pre mode ([YL-166](https://linear.app/yelev/issue
 1. Finish the ecosystem work. [YL-164](https://linear.app/yelev/issue/YL-164) landed the
    experimental controls. `packall` warns once about unapproved PyPI use by default and
    refuses it before registry work under `--experimental-policy deny`. `pypib` prints a
-   notice and the docs badge every `pypi` page. PyPI's experimental status is declared in three places, which graduation
+   notice and the docs badge every `pypi` page. PyPI's experimental status is declared in four places, which graduation
    changes together: `bundleCommandInput.experimental` in `@packall/cli`, `experimental: true`
-   on `pypibCommand`, and `experimentalPackages` in the web app's docs.
+   on `pypibCommand`, `experimentalPackages` in the web app's docs, and `experimental: true`
+   on PyPI's registration in the Playground's `inspect.ts`.
 2. Get YL’s approval for the [ecosystems cleanup](https://linear.app/yelev/issue/YL-143) and complete it.
    Then complete the separate [Harness Redesign](https://linear.app/yelev/issue/YL-207),
    including the agreed implementation of the host, plugin SDK, settings and configuration.
