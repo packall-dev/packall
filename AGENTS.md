@@ -73,6 +73,7 @@ because the generated API reference shows it.
 | `packages/core`         | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm              |
 | `packages/npm`          | The npm-protocol backend, npm's spec, `package.json` and lockfile readers, and npm's plugin and `npmb`                |
 | `packages/pypi`         | PyPI's package, laid out as `npm` is: the Simple API backend, PyPI's `Ecosystem`, its plugin and `pypib`              |
+| `packages/pypi-native`  | Experimental pip and uv manager: a browser-safe plugin and `ManagerRunner` contract, with the runner under `/node`    |
 | `packages/registry-npm` | `npm`'s old name: re-exports `@packall/npm` and `/node` until the name is deprecated on npm                           |
 | `packages/plugin`       | The service contracts a host supplies to every plugin, such as `Transport`. Imports no host                           |
 | `packages/host`         | Registration and execution, commands under `/cli`, browser transport under `/browser` and Node adapters under `/node` |

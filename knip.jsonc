@@ -22,6 +22,10 @@
 			// imports it.
 			"entry": ["scripts/record-index.mjs"],
 		},
+		"packages/pypi-native": {
+			// The opt-in smoke test runs uv from PATH.
+			"ignoreBinaries": ["uv"],
+		},
 		"packages/cli": {
 			// Run by hand to refresh the conformance suite's recorded packuments, so
 			// nothing imports it.
