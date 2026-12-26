@@ -84,8 +84,9 @@ put a version in the bundle that nobody installed.
 ### A package in two dependency blocks
 
 If `devDependencies` and `optionalDependencies` list the same name, npm installs the dev entry and
-pnpm the optional one. A pinned run bundles the entry that the lockfile's package manager installs.
-With `pnpm-lock.yaml`, `--no-optional` therefore leaves the package out.
+pnpm the optional one. With default flags, packall bundles the dev entry from `package-lock.json` and
+the optional entry from `pnpm-lock.yaml`. With `pnpm-lock.yaml`, `--no-optional` therefore leaves the
+package out.
 
 Without a lockfile, or with `--lockfile off`, packall cannot tell which package manager you will use.
 It resolves both entries, and only the optional one under `--prod`.
